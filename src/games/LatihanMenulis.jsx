@@ -90,7 +90,8 @@ const BRUSH_COLORS = [
 
 const CANVAS_SIZE = 360;
 const TOTAL_QUESTIONS = 5;
-const HIT_RADIUS = 26;
+const HIT_RADIUS = 19;
+const TARGET_PERCENT = 90;
 
 function pointToSegmentDistSq(px, py, x1, y1, x2, y2) {
   const dx = x2 - x1;
@@ -139,38 +140,40 @@ function buildCheckpointsForChar(text) {
 
   ctx.fillStyle = '#000000';
   ctx.fillText(text, drawX, drawY);
-  ctx.lineWidth = 4;
-  ctx.strokeStyle = '#000000';
-  ctx.strokeText(text, drawX, drawY);
 
   const imgData = ctx.getImageData(0, 0, CANVAS_SIZE, CANVAS_SIZE).data;
   const isSolid = (px, py) => {
     if (px < 0 || py < 0 || px >= CANVAS_SIZE || py >= CANVAS_SIZE) return false;
-    return imgData[(py * CANVAS_SIZE + px) * 4 + 3] > 120;
+    return imgData[(py * CANVAS_SIZE + px) * 4 + 3] > 140;
   };
 
-  // Utamakan titik di tengah guratan agar titik panduan tampil rapi
-  const interior = [];
-  const edges = [];
+  // Letakkan titik panduan tepat di dalam guratan huruf/angka (tidak keluar tepi)
+  const deepInterior = [];
+  const nearInterior = [];
 
-  for (let y = 14; y < CANVAS_SIZE - 14; y += 6) {
-    for (let x = 14; x < CANVAS_SIZE - 14; x += 6) {
+  for (let y = 14; y < CANVAS_SIZE - 14; y += 5) {
+    for (let x = 14; x < CANVAS_SIZE - 14; x += 5) {
       if (!isSolid(x, y)) continue;
       if (
-        isSolid(x - 5, y) &&
-        isSolid(x + 5, y) &&
-        isSolid(x, y - 5) &&
-        isSolid(x, y + 5)
+        isSolid(x - 6, y) &&
+        isSolid(x + 6, y) &&
+        isSolid(x, y - 6) &&
+        isSolid(x, y + 6)
       ) {
-        interior.push({ x, y });
-      } else {
-        edges.push({ x, y });
+        deepInterior.push({ x, y });
+      } else if (
+        isSolid(x - 3, y) &&
+        isSolid(x + 3, y) &&
+        isSolid(x, y - 3) &&
+        isSolid(x, y + 3)
+      ) {
+        nearInterior.push({ x, y });
       }
     }
   }
 
-  const candidates = [...interior, ...edges];
-  const minDist = text.length >= 2 ? 25 : 22;
+  const candidates = [...deepInterior, ...nearInterior];
+  const minDist = text.length >= 2 ? 27 : 25;
   const minDistSq = minDist * minDist;
   const picked = [];
 
@@ -203,7 +206,7 @@ function drawGuideLayer(canvas, text) {
   ctx.fillStyle = '#fefce8';
   ctx.fillRect(0, 0, CANVAS_SIZE, CANVAS_SIZE);
 
-  // Garis panduan buku tulis (atas, tengah putus-putus, bawah)
+  // Garis panduan buku tulis
   ctx.save();
   ctx.lineWidth = 2;
   ctx.strokeStyle = '#bae6fd';
@@ -222,7 +225,7 @@ function drawGuideLayer(canvas, text) {
   ctx.stroke();
   ctx.restore();
 
-  // Huruf / angka contoh yang akan ditebalkan
+  // Bentuk huruf / angka contoh
   const { fontSize, fontStr } = getFontSpec(text);
   ctx.save();
   ctx.font = fontStr;
@@ -296,7 +299,6 @@ export default function LatihanMenulis({ onBack, onComplete }) {
 
   const currentItem = items[currentIndex];
 
-  // Siapkan panduan kanvas & titik checkpoint setiap berganti karakter
   useEffect(() => {
     if (!currentItem || roundResult) return;
     let active = true;
@@ -366,10 +368,9 @@ export default function LatihanMenulis({ onBack, onComplete }) {
       const nextCoveredArr = Array.from(coveredSetRef.current);
       setCoveredIds(nextCoveredArr);
 
-      const ratio = nextCoveredArr.length / pts.length;
-      const nearlyAll = pts.length - nextCoveredArr.length <= 1;
-
-      if (ratio >= 0.85 || (pts.length <= 12 && nearlyAll)) {
+      // Selesai begitu mencapai minimal 90% titik panduan
+      const requiredCount = Math.ceil((pts.length * TARGET_PERCENT) / 100);
+      if (nextCoveredArr.length >= requiredCount) {
         isDoneRef.current = true;
         isDrawingRef.current = false;
         setIsDone(true);
@@ -397,7 +398,7 @@ export default function LatihanMenulis({ onBack, onComplete }) {
     if (ctx) {
       ctx.fillStyle = getStrokeStyle();
       ctx.beginPath();
-      ctx.arc(pt.x, pt.y, 13, 0, Math.PI * 2);
+      ctx.arc(pt.x, pt.y, 12, 0, Math.PI * 2);
       ctx.fill();
     }
 
@@ -414,7 +415,7 @@ export default function LatihanMenulis({ onBack, onComplete }) {
     const ctx = drawCanvasRef.current?.getContext('2d');
     if (ctx) {
       ctx.strokeStyle = getStrokeStyle();
-      ctx.lineWidth = 26;
+      ctx.lineWidth = 24;
       ctx.lineCap = 'round';
       ctx.lineJoin = 'round';
       ctx.beginPath();
@@ -456,7 +457,6 @@ export default function LatihanMenulis({ onBack, onComplete }) {
     }
   };
 
-  // Layar Selesai Ronde
   if (roundResult) {
     return (
       <div className="max-w-lg mx-auto bg-white rounded-3xl shadow-xl p-8 text-center border-4 border-yellow-300">
@@ -499,15 +499,14 @@ export default function LatihanMenulis({ onBack, onComplete }) {
     );
   }
 
-  const rawPercent =
+  const requiredCount = Math.ceil((checkpoints.length * TARGET_PERCENT) / 100);
+  const actualPercent =
     checkpoints.length > 0
-      ? Math.min(100, Math.round((coveredIds.length / Math.max(1, Math.ceil(checkpoints.length * 0.85))) * 100))
+      ? Math.min(100, Math.round((coveredIds.length / checkpoints.length) * 100))
       : 0;
-  const displayPercent = isDone ? 100 : Math.min(99, rawPercent);
 
   return (
     <div className="max-w-xl mx-auto">
-      {/* Bar Atas */}
       <div className="flex items-center justify-between mb-4">
         <button
           onClick={() => {
@@ -519,7 +518,6 @@ export default function LatihanMenulis({ onBack, onComplete }) {
           <ArrowLeft className="w-5 h-5" /> Kembali
         </button>
 
-        {/* Pilih Level */}
         <div className="flex bg-white p-1 rounded-2xl shadow">
           {[
             { id: 1, label: 'Level 1 (A–Z, 1–10)' },
@@ -542,13 +540,11 @@ export default function LatihanMenulis({ onBack, onComplete }) {
           ))}
         </div>
 
-        {/* Progres Soal */}
         <div className="bg-white px-4 py-2 rounded-2xl shadow font-extrabold text-teal-600">
           {currentIndex + 1} / {TOTAL_QUESTIONS}
         </div>
       </div>
 
-      {/* Kartu Menulis */}
       <div className="bg-white rounded-3xl shadow-xl p-5 sm:p-6 text-center border-4 border-teal-200">
         <div className="flex items-center justify-between flex-wrap gap-2 mb-3">
           <span className="bg-teal-50 text-teal-700 border border-teal-200 text-xs font-black px-3 py-1 rounded-full">
@@ -579,27 +575,31 @@ export default function LatihanMenulis({ onBack, onComplete }) {
           )}
         </div>
 
-        {/* Bar Progres Menebalkan */}
         <div className="max-w-[340px] mx-auto mb-3">
           <div className="flex justify-between text-xs font-extrabold text-teal-700 mb-1">
-            <span>Progres Menebalkan</span>
-            <span>{displayPercent}%</span>
+            <span>
+              Progres ({coveredIds.length}/{requiredCount} titik • Target {TARGET_PERCENT}%)
+            </span>
+            <span>{actualPercent}%</span>
           </div>
-          <div className="h-3.5 bg-gray-100 rounded-full overflow-hidden border border-gray-200 p-0.5">
+          <div className="relative h-3.5 bg-gray-100 rounded-full overflow-hidden border border-gray-200 p-0.5">
             <div
               className={`h-full rounded-full transition-all duration-200 ${
                 isDone
                   ? 'bg-gradient-to-r from-emerald-400 to-green-500'
                   : 'bg-gradient-to-r from-teal-400 via-cyan-400 to-sky-500'
               }`}
-              style={{ width: `${Math.max(4, displayPercent)}%` }}
+              style={{ width: `${Math.max(4, actualPercent)}%` }}
+            />
+            <div
+              className="absolute top-0 bottom-0 w-0.5 bg-teal-700/50 pointer-events-none"
+              style={{ left: `${TARGET_PERCENT}%` }}
+              title={`Target ${TARGET_PERCENT}%`}
             />
           </div>
         </div>
 
-        {/* Papan Kanvas Menulis */}
         <div className="relative w-full max-w-[340px] aspect-square mx-auto rounded-3xl overflow-hidden border-4 border-teal-300 shadow-inner mb-4 touch-none select-none">
-          {/* Lapisan 1: Buku Tulis & Huruf Panduan */}
           <canvas
             ref={guideCanvasRef}
             width={CANVAS_SIZE}
@@ -607,7 +607,6 @@ export default function LatihanMenulis({ onBack, onComplete }) {
             className="absolute inset-0 w-full h-full pointer-events-none"
           />
 
-          {/* Lapisan 2: Goresan Krayon Anak */}
           <canvas
             ref={drawCanvasRef}
             width={CANVAS_SIZE}
@@ -619,7 +618,6 @@ export default function LatihanMenulis({ onBack, onComplete }) {
             className="absolute inset-0 w-full h-full cursor-crosshair touch-none"
           />
 
-          {/* Lapisan 3: Titik Panduan Interaktif (Berubah Hijau Saat Dilewati) */}
           <svg
             viewBox={`0 0 ${CANVAS_SIZE} ${CANVAS_SIZE}`}
             className="absolute inset-0 w-full h-full pointer-events-none"
@@ -631,9 +629,9 @@ export default function LatihanMenulis({ onBack, onComplete }) {
                   key={pt.id}
                   cx={pt.x}
                   cy={pt.y}
-                  r={hit ? 4.5 : 5.5}
+                  r={hit ? 4.5 : 6}
                   fill={hit ? '#22c55e' : '#f59e0b'}
-                  fillOpacity={hit ? 0.85 : 0.78}
+                  fillOpacity={hit ? 0.9 : 0.9}
                   stroke="#ffffff"
                   strokeWidth="2"
                 />
@@ -641,7 +639,6 @@ export default function LatihanMenulis({ onBack, onComplete }) {
             })}
           </svg>
 
-          {/* Stempel Pujian Saat Selesai */}
           {isDone && (
             <div className="absolute inset-x-0 bottom-3 flex justify-center pointer-events-none">
               <div className="bg-green-500 text-white px-5 py-2 rounded-full font-black text-lg shadow-lg animate-bounce">
@@ -651,11 +648,10 @@ export default function LatihanMenulis({ onBack, onComplete }) {
           )}
         </div>
 
-        {/* Pilihan Warna Krayon atau Tombol Lanjut */}
         {!isDone ? (
           <div>
             <p className="text-xs text-gray-500 font-bold mb-2">
-              💡 Ikuti titik-titik kuning dengan jarimu sampai semua berubah hijau!
+              💡 Tebalkan titik-titik kuning sampai mencapai garis 90%!
             </p>
             <div className="flex items-center justify-center gap-2.5 flex-wrap">
               {BRUSH_COLORS.map((c) => (

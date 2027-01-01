@@ -26,8 +26,10 @@ import {
   enableAutoRandomBgm,
   subscribeAudioSettings,
   ensureBgmStarted,
+  initAutoPauseAudio,
   initVoiceManifest,
   getAvailableVoices,
+  stopCurrentSpeech,
   playSfx,
   speak,
 } from './utils/sound';
@@ -43,6 +45,10 @@ import {
   addReward,
   saveStickerBoard,
 } from './utils/storage';
+import {
+  setHistoryProfile,
+  applyCloudHistory,
+} from './utils/questionHistory';
 import PapanStiker from './components/PapanStiker';
 import BacaSukuKata from './games/BacaSukuKata';
 import HitungSeru from './games/HitungSeru';
@@ -170,6 +176,7 @@ export default function App() {
   const [profileInfo, setProfileInfo] = useState('');
 
   useEffect(() => {
+    initAutoPauseAudio();
     initVoiceManifest();
     const unsub = subscribeAudioSettings((next) => setAudioSettings(next));
 
@@ -192,21 +199,39 @@ export default function App() {
     };
   }, []);
 
+  // Sinkronisasi bintang, stiker, papan tempel, & riwayat anti-ulang Firebase secara real-time
   useEffect(() => {
     if (!activeProfile?.id) {
-      setProgress(loadCachedProgress('guest'));
+      const guestData = loadCachedProgress('guest');
+      setProgress(guestData);
+      setHistoryProfile(null, null);
       return;
     }
-    setProgress(loadCachedProgress(activeProfile.id));
+
+    const cached = loadCachedProgress(activeProfile.id);
+    setProgress(cached);
+    setHistoryProfile(activeProfile.id, cached.seenHistory);
+
     const unsubscribe = subscribeProgress(activeProfile.id, (syncedData) => {
       setProgress(syncedData);
+      if (syncedData.seenHistory) {
+        applyCloudHistory(activeProfile.id, syncedData.seenHistory);
+      } else {
+        setHistoryProfile(activeProfile.id, null);
+      }
     });
+
     return () => unsubscribe();
   }, [activeProfile]);
 
   const triggerConfetti = useCallback(() => {
     setShowConfetti(true);
     setTimeout(() => setShowConfetti(false), 3200);
+  }, []);
+
+  const handleBackToMenu = useCallback(() => {
+    stopCurrentSpeech();
+    setActiveGame(null);
   }, []);
 
   const handleMascotTap = () => {
@@ -228,6 +253,7 @@ export default function App() {
 
   const handleOpenGame = (mod) => {
     ensureBgmStarted();
+    stopCurrentSpeech();
     playSfx('click');
     setActiveGame(mod.id);
   };
@@ -266,6 +292,7 @@ export default function App() {
     setLoadingProfile(true);
     try {
       const result = await loginOrCreateProfile(cleanName, cleanPin, selectedAvatar);
+      setHistoryProfile(result.profile.id, result.progress.seenHistory);
       setActiveProfile(result.profile);
       setProgress(result.progress);
       playSfx('win');
@@ -288,9 +315,12 @@ export default function App() {
   };
 
   const handleSwitchProfile = () => {
+    stopCurrentSpeech();
     playSfx('click');
     saveActiveProfile(null);
+    setHistoryProfile(null, null);
     setActiveProfile(null);
+    setActiveGame(null);
     setProfileInfo('Profil keluar. Masukkan nama & PIN lain untuk berganti akun.');
     setShowProfileModal(true);
   };
@@ -365,7 +395,7 @@ export default function App() {
           onClick={() => {
             ensureBgmStarted();
             playSfx('click');
-            setActiveGame(null);
+            handleBackToMenu();
           }}
           className="flex items-center gap-2.5 cursor-pointer group"
         >
@@ -466,32 +496,32 @@ export default function App() {
       <main className="relative z-10 max-w-4xl w-full mx-auto flex-1">
         {activeGame === 'baca' ? (
           <BacaSukuKata
-            onBack={() => setActiveGame(null)}
+            onBack={handleBackToMenu}
             onComplete={handleGameComplete}
           />
         ) : activeGame === 'hitung' ? (
           <HitungSeru
-            onBack={() => setActiveGame(null)}
+            onBack={handleBackToMenu}
             onComplete={handleGameComplete}
           />
         ) : activeGame === 'pola' ? (
           <TebakPola
-            onBack={() => setActiveGame(null)}
+            onBack={handleBackToMenu}
             onComplete={handleGameComplete}
           />
         ) : activeGame === 'logika' ? (
           <JalurLogika
-            onBack={() => setActiveGame(null)}
+            onBack={handleBackToMenu}
             onComplete={handleGameComplete}
           />
         ) : activeGame === 'motorik' ? (
           <TangkapBalon
-            onBack={() => setActiveGame(null)}
+            onBack={handleBackToMenu}
             onComplete={handleGameComplete}
           />
         ) : activeGame === 'tulis' ? (
           <LatihanMenulis
-            onBack={() => setActiveGame(null)}
+            onBack={handleBackToMenu}
             onComplete={handleGameComplete}
           />
         ) : (
@@ -569,7 +599,7 @@ export default function App() {
               </div>
             </div>
 
-            {/* Grid 6 Permainan (Simetris 2x3 di layar lebar) */}
+            {/* Grid 6 Permainan */}
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-5">
               {GAME_MODULES.map((mod, idx) => (
                 <button
@@ -629,7 +659,6 @@ export default function App() {
             </div>
 
             <div className="space-y-4">
-              {/* Pengaturan Musik Latar + 3 Mood + Acak Otomatis */}
               <div className="bg-emerald-50 border-2 border-emerald-200 rounded-2xl p-4 space-y-3">
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-2">
@@ -747,7 +776,6 @@ export default function App() {
                 </div>
               </div>
 
-              {/* Pengaturan Suara Pemandu */}
               <div className="bg-sky-50 border-2 border-sky-200 rounded-2xl p-4 space-y-3">
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-2">
@@ -836,7 +864,6 @@ export default function App() {
                 </button>
               </div>
 
-              {/* Pengaturan Efek Suara */}
               <div className="flex items-center justify-between bg-amber-50 border-2 border-amber-200 rounded-2xl px-4 py-3">
                 <div className="flex items-center gap-2">
                   <Sparkles className="w-5 h-5 text-amber-500" />

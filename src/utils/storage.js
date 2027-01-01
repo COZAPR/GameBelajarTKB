@@ -15,7 +15,6 @@ export const STICKER_CATEGORIES = [
   { id: 'spesial', label: 'Spesial', emoji: '🏆' },
 ];
 
-// 40 Stiker Bertema (12 ID stiker lama tetap dipertahankan agar progres lama tidak hilang)
 export const ALL_STICKERS = [
   // Dinosaurus (8)
   { id: 'dino', emoji: '🦖', name: 'Dino Cerdas', category: 'dino' },
@@ -96,6 +95,20 @@ function normalizeBoard(raw) {
   };
 }
 
+function normalizeSeenHistory(raw) {
+  if (!raw || typeof raw !== 'object') return null;
+  const clean = {};
+  Object.entries(raw).forEach(([key, val]) => {
+    if (key.startsWith('_')) return;
+    if (Array.isArray(val)) {
+      clean[key] = val.filter((x) => typeof x === 'string');
+    } else if (val && typeof val === 'object') {
+      clean[key] = Object.values(val).filter((x) => typeof x === 'string');
+    }
+  });
+  return clean;
+}
+
 export function makeProfileId(name, pin) {
   const cleanName = name.trim().toLowerCase().replace(/[^a-z0-9]/g, '');
   const cleanPin = pin.trim().replace(/[^0-9]/g, '');
@@ -133,12 +146,18 @@ export function loadCachedProgress(profileId = 'guest') {
         stars: Number(parsed.stars) || 0,
         stickers: normalizeStickers(parsed.stickers),
         stickerBoard: normalizeBoard(parsed.stickerBoard),
+        seenHistory: normalizeSeenHistory(parsed.seenHistory),
       };
     }
   } catch {
     // Abaikan error storage
   }
-  return { stars: 0, stickers: [], stickerBoard: { ...DEFAULT_BOARD, items: [] } };
+  return {
+    stars: 0,
+    stickers: [],
+    stickerBoard: { ...DEFAULT_BOARD, items: [] },
+    seenHistory: null,
+  };
 }
 
 function saveCachedProgress(profileId = 'guest', data) {
@@ -175,6 +194,7 @@ export async function loginOrCreateProfile(name, pin, avatar) {
       stars: Number(data.stars) || 0,
       stickers: normalizeStickers(data.stickers),
       stickerBoard: normalizeBoard(data.stickerBoard),
+      seenHistory: normalizeSeenHistory(data.seenHistory),
     };
     saveActiveProfile(loadedProfile);
     saveCachedProgress(profileId, loadedProgress);
@@ -187,6 +207,7 @@ export async function loginOrCreateProfile(name, pin, avatar) {
     stars: 0,
     stickers: [],
     stickerBoard: { ...DEFAULT_BOARD, items: [] },
+    seenHistory: { _syncedAt: Date.now() },
     updatedAt: Date.now(),
   };
 
@@ -197,6 +218,7 @@ export async function loginOrCreateProfile(name, pin, avatar) {
     stars: 0,
     stickers: [],
     stickerBoard: { ...DEFAULT_BOARD, items: [] },
+    seenHistory: {},
   };
   saveActiveProfile(createdProfile);
   saveCachedProgress(profileId, initialProgress);
@@ -214,6 +236,7 @@ export function subscribeProgress(profileId, onDataChange) {
       stars: Number(data.stars) || 0,
       stickers: normalizeStickers(data.stickers),
       stickerBoard: normalizeBoard(data.stickerBoard),
+      seenHistory: normalizeSeenHistory(data.seenHistory),
     };
     saveCachedProgress(profileId, synced);
     onDataChange(synced);
@@ -238,6 +261,7 @@ export function addReward(profile, currentProgress, earnedStars = 5) {
     stars: updatedStars,
     stickers: updatedStickers,
     stickerBoard: currentBoard,
+    seenHistory: currentProgress?.seenHistory ?? null,
   };
   const cacheKey = profile?.id || 'guest';
   saveCachedProgress(cacheKey, nextData);
@@ -262,6 +286,7 @@ export function saveStickerBoard(profile, currentProgress, nextBoard) {
     stars: currentProgress?.stars || 0,
     stickers: currentProgress?.stickers || [],
     stickerBoard: cleanBoard,
+    seenHistory: currentProgress?.seenHistory ?? null,
   };
 
   const cacheKey = profile?.id || 'guest';

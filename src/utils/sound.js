@@ -93,7 +93,7 @@ export const BGM_TRACKS = [
 const DEFAULT_SETTINGS = {
   bgmEnabled: true,
   bgmVolume: 0.8,
-  bgmMode: 'auto', // 'auto' (acak otomatis berkala) | 'manual' (pilih 1 mood)
+  bgmMode: 'auto',
   bgmTrack: 'ceria',
   voiceEnabled: true,
   voiceVolume: 1.0,
@@ -112,6 +112,8 @@ let bgmStep = 0;
 let bgmLoopCount = 0;
 let activeTrackId = settings.bgmTrack || 'ceria';
 let isBgmRunning = false;
+let resumeBgmOnVisible = false;
+let visibilityInitialized = false;
 
 let voiceManifest = null;
 let manifestLoaded = false;
@@ -134,7 +136,6 @@ function loadAudioSettings() {
     if (raw) {
       return { ...DEFAULT_SETTINGS, ...JSON.parse(raw) };
     }
-    // Migrasi dari versi v2 jika ada
     const legacy = localStorage.getItem('tkb_audio_settings_v2');
     if (legacy) {
       return { ...DEFAULT_SETTINGS, ...JSON.parse(legacy) };
@@ -214,7 +215,7 @@ function getAudioContext() {
       bgmDuckGain.connect(audioCtx.destination);
     }
   }
-  if (audioCtx && audioCtx.state === 'suspended') {
+  if (audioCtx && audioCtx.state === 'suspended' && (typeof document === 'undefined' || !document.hidden)) {
     audioCtx.resume().catch(() => {});
   }
   return audioCtx;
@@ -256,6 +257,8 @@ function playSynthBgmNote(ctx, freq, duration, type, volume, startTime) {
 
 function scheduleNextBgmStep() {
   if (!settings.bgmEnabled || !isBgmRunning) return;
+  if (typeof document !== 'undefined' && document.hidden) return;
+
   const ctx = getAudioContext();
   if (!ctx) return;
 
@@ -290,7 +293,6 @@ function scheduleNextBgmStep() {
       bgmStep = 0;
       bgmLoopCount++;
 
-      // Jika mode Acak Otomatis, ganti lagu secara acak setiap beberapa putaran (~35-45 detik)
       if (settings.bgmMode === 'auto' && bgmLoopCount >= track.loopsBeforeSwitch) {
         bgmLoopCount = 0;
         activeTrackId = pickNextRandomTrackId(activeTrackId);
@@ -315,14 +317,65 @@ function restartBgmLoop(resetStep = false) {
     isBgmRunning = false;
     return;
   }
+  if (typeof document !== 'undefined' && document.hidden) {
+    resumeBgmOnVisible = true;
+    isBgmRunning = false;
+    return;
+  }
+
   getAudioContext();
   isBgmRunning = true;
   applyBgmVolumeNow();
   scheduleNextBgmStep();
 }
 
+function pauseForBackground() {
+  if (isBgmRunning && settings.bgmEnabled) {
+    resumeBgmOnVisible = true;
+  }
+  isBgmRunning = false;
+  if (bgmTimeout) {
+    clearTimeout(bgmTimeout);
+    bgmTimeout = null;
+  }
+  stopCurrentSpeech();
+  if (audioCtx && audioCtx.state === 'running') {
+    audioCtx.suspend().catch(() => {});
+  }
+}
+
+function resumeFromBackground() {
+  if (!resumeBgmOnVisible || !settings.bgmEnabled) return;
+  resumeBgmOnVisible = false;
+  if (audioCtx && audioCtx.state === 'suspended') {
+    audioCtx.resume().catch(() => {});
+  }
+  restartBgmLoop(false);
+}
+
+// Auto-pause musik & suara saat pindah tab, minimize browser, atau kunci layar HP/iPad
+export function initAutoPauseAudio() {
+  if (visibilityInitialized || typeof document === 'undefined') return;
+  visibilityInitialized = true;
+
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) {
+      pauseForBackground();
+    } else {
+      resumeFromBackground();
+    }
+  });
+
+  window.addEventListener('pagehide', () => {
+    pauseForBackground();
+  });
+}
+
 export function ensureBgmStarted() {
+  initAutoPauseAudio();
   if (!settings.bgmEnabled) return;
+  if (typeof document !== 'undefined' && document.hidden) return;
+
   getAudioContext();
 
   if (!isBgmRunning) {
@@ -340,6 +393,7 @@ export function ensureBgmStarted() {
 
 export function stopBgm() {
   isBgmRunning = false;
+  resumeBgmOnVisible = false;
   if (bgmTimeout) {
     clearTimeout(bgmTimeout);
     bgmTimeout = null;
@@ -348,6 +402,7 @@ export function stopBgm() {
 }
 
 export function selectBgmTrack(trackId) {
+  initAutoPauseAudio();
   activeTrackId = getTrackById(trackId).id;
   settings = {
     ...settings,
@@ -361,6 +416,7 @@ export function selectBgmTrack(trackId) {
 }
 
 export function enableAutoRandomBgm() {
+  initAutoPauseAudio();
   settings = {
     ...settings,
     bgmEnabled: true,
@@ -480,6 +536,10 @@ function playAudioQueue(files, token) {
     if (token === speechToken) setBgmDucked(false);
     return;
   }
+  if (typeof document !== 'undefined' && document.hidden) {
+    setBgmDucked(false);
+    return;
+  }
 
   const [first, ...rest] = files;
   const audio = new Audio(`/audio/${first}`);
@@ -514,6 +574,9 @@ function playAudioQueue(files, token) {
 
 export function speak(text, rate = 0.96) {
   if (!settings.voiceEnabled || settings.voiceVolume <= 0 || typeof window === 'undefined') {
+    return;
+  }
+  if (typeof document !== 'undefined' && document.hidden) {
     return;
   }
 
@@ -557,6 +620,7 @@ export function speak(text, rate = 0.96) {
 
 export function playSfx(type) {
   if (!settings.sfxEnabled) return;
+  if (typeof document !== 'undefined' && document.hidden) return;
   const ctx = getAudioContext();
   if (!ctx) return;
 
