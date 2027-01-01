@@ -1,0 +1,501 @@
+import { useState, useEffect, useCallback, useRef } from 'react';
+import { Volume2, ArrowLeft, Star, RotateCcw, Sparkles } from 'lucide-react';
+import { speak, playSfx } from '../utils/sound';
+
+const UPPER_LETTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('').map((ch) => ({
+  value: ch,
+  kind: 'huruf',
+  speakLabel: `huruf ${ch}`,
+}));
+
+const LOWER_LETTERS = 'abcdefghijklmnopqrstuvwxyz'.split('').map((ch) => ({
+  value: ch,
+  kind: 'huruf kecil',
+  speakLabel: `huruf kecil ${ch.toUpperCase()}`,
+}));
+
+const NUMBERS_1_10 = Array.from({ length: 10 }, (_, i) => ({
+  value: String(i + 1),
+  kind: 'angka',
+  speakLabel: `angka ${i + 1}`,
+}));
+
+const NUMBERS_11_20 = Array.from({ length: 10 }, (_, i) => ({
+  value: String(i + 11),
+  kind: 'angka',
+  speakLabel: `angka ${i + 11}`,
+}));
+
+const BALLOON_COLORS = [
+  { bg: 'from-rose-400 to-red-500', border: 'border-red-600', knot: 'bg-red-600' },
+  { bg: 'from-sky-400 to-blue-500', border: 'border-blue-600', knot: 'bg-blue-600' },
+  { bg: 'from-amber-400 to-orange-500', border: 'border-orange-600', knot: 'bg-orange-600' },
+  { bg: 'from-emerald-400 to-green-500', border: 'border-green-600', knot: 'bg-green-600' },
+  { bg: 'from-violet-400 to-purple-500', border: 'border-purple-600', knot: 'bg-purple-600' },
+  { bg: 'from-pink-400 to-fuchsia-500', border: 'border-fuchsia-600', knot: 'bg-fuchsia-600' },
+];
+
+const LANES = [14, 32, 50, 68, 86];
+const TOTAL_QUESTIONS = 5;
+const TARGETS_PER_QUESTION = 2;
+
+function shuffle(arr) {
+  return [...arr].sort(() => Math.random() - 0.5);
+}
+
+function getPoolForTarget(target, level) {
+  if (target.kind === 'angka') {
+    return level === 1 ? NUMBERS_1_10 : NUMBERS_11_20;
+  }
+  return level === 1 ? UPPER_LETTERS : LOWER_LETTERS;
+}
+
+function buildRoundTargets(level) {
+  const letters = shuffle(level === 1 ? UPPER_LETTERS : LOWER_LETTERS).slice(0, 3);
+  const numbers = shuffle(level === 1 ? NUMBERS_1_10 : NUMBERS_11_20).slice(0, 2);
+  return shuffle([...letters, ...numbers]);
+}
+
+export default function TangkapBalon({ onBack, onComplete }) {
+  const [level, setLevel] = useState(1);
+  const [targets, setTargets] = useState([]);
+  const [currentIndex, setCurrentIndex] = useState(0);
+  const [caughtCount, setCaughtCount] = useState(0);
+  const [balloons, setBalloons] = useState([]);
+  const [popEffects, setPopEffects] = useState([]);
+  const [isTargetDone, setIsTargetDone] = useState(false);
+  const [roundResult, setRoundResult] = useState(null);
+
+  const balloonsRef = useRef([]);
+  const lastSpawnRef = useRef(0);
+  const lastLaneRef = useRef(-1);
+  const nextIdRef = useRef(1);
+  const caughtRef = useRef(0);
+  const transitioningRef = useRef(false);
+  const targetRef = useRef(null);
+  const levelRef = useRef(1);
+  const currentIndexRef = useRef(0);
+  const targetsRef = useRef([]);
+  const onCompleteRef = useRef(onComplete);
+  const timeoutRef = useRef(null);
+
+  useEffect(() => {
+    onCompleteRef.current = onComplete;
+  }, [onComplete]);
+
+  const clearPendingTimeout = useCallback(() => {
+    if (timeoutRef.current) {
+      clearTimeout(timeoutRef.current);
+      timeoutRef.current = null;
+    }
+  }, []);
+
+  useEffect(() => {
+    return () => clearPendingTimeout();
+  }, [clearPendingTimeout]);
+
+  const createBalloon = useCallback((target, lv, startY = 108, forceTarget = false) => {
+    const activeTargetCount = balloonsRef.current.filter(
+      (b) => b.value === target.value
+    ).length;
+
+    const shouldBeTarget = forceTarget || activeTargetCount === 0 || Math.random() < 0.42;
+
+    let item = target;
+    if (!shouldBeTarget) {
+      const pool = getPoolForTarget(target, lv).filter((x) => x.value !== target.value);
+      item = pool[Math.floor(Math.random() * pool.length)];
+    }
+
+    const availableLanes = LANES.map((_, idx) => idx).filter(
+      (idx) => idx !== lastLaneRef.current
+    );
+    const laneIdx = availableLanes[Math.floor(Math.random() * availableLanes.length)];
+    lastLaneRef.current = laneIdx;
+
+    const jitterX = (Math.random() - 0.5) * 6;
+    const baseSpeed = lv === 1 ? 15 : 21;
+    const speed = baseSpeed + Math.random() * 6;
+    const color = BALLOON_COLORS[Math.floor(Math.random() * BALLOON_COLORS.length)];
+
+    return {
+      id: nextIdRef.current++,
+      value: item.value,
+      speakLabel: item.speakLabel,
+      baseX: LANES[laneIdx] + jitterX,
+      x: LANES[laneIdx] + jitterX,
+      y: startY,
+      speed,
+      phase: Math.random() * Math.PI * 2,
+      swayAmp: 2.2 + Math.random() * 1.8,
+      color,
+      isWrong: false,
+    };
+  }, []);
+
+  const setupTargetStage = useCallback(
+    (targetItem, lv, idx) => {
+      clearPendingTimeout();
+      targetRef.current = targetItem;
+      levelRef.current = lv;
+      currentIndexRef.current = idx;
+      caughtRef.current = 0;
+      transitioningRef.current = false;
+
+      setCaughtCount(0);
+      setIsTargetDone(false);
+      setPopEffects([]);
+
+      // Munculkan 3 balon awal langsung agar layar langsung hidup
+      const initial = [
+        createBalloon(targetItem, lv, 86, true),
+        createBalloon(targetItem, lv, 102, false),
+        createBalloon(targetItem, lv, 118, false),
+      ];
+      balloonsRef.current = initial;
+      setBalloons(initial);
+      lastSpawnRef.current = performance.now();
+
+      speak(`Ayo tangkap ${TARGETS_PER_QUESTION} balon ${targetItem.speakLabel}!`);
+    },
+    [clearPendingTimeout, createBalloon]
+  );
+
+  const startRound = useCallback(
+    (selectedLevel) => {
+      clearPendingTimeout();
+      const picked = buildRoundTargets(selectedLevel);
+      targetsRef.current = picked;
+      setTargets(picked);
+      setCurrentIndex(0);
+      setRoundResult(null);
+      setupTargetStage(picked[0], selectedLevel, 0);
+    },
+    [clearPendingTimeout, setupTargetStage]
+  );
+
+  useEffect(() => {
+    startRound(level);
+  }, [level, startRound]);
+
+  // Loop animasi balon melayang halus ke atas
+  useEffect(() => {
+    if (roundResult || targets.length === 0) return;
+
+    let rafId;
+    let lastTime = performance.now();
+
+    const tick = (now) => {
+      const dt = Math.min((now - lastTime) / 1000, 0.05);
+      lastTime = now;
+
+      const currentTarget = targetRef.current;
+      const lv = levelRef.current;
+
+      if (currentTarget && !transitioningRef.current) {
+        // Gerakkan balon ke atas sambil sedikit bergoyang
+        let nextList = balloonsRef.current
+          .map((b) => {
+            const nextY = b.y - b.speed * dt;
+            const nextX = b.baseX + Math.sin(now / 650 + b.phase) * b.swayAmp;
+            return { ...b, y: nextY, x: nextX };
+          })
+          .filter((b) => b.y > -20);
+
+        const maxOnScreen = lv === 1 ? 5 : 6;
+        const spawnInterval = lv === 1 ? 1150 : 900;
+
+        if (nextList.length < maxOnScreen && now - lastSpawnRef.current >= spawnInterval) {
+          lastSpawnRef.current = now;
+          nextList = [...nextList, createBalloon(currentTarget, lv, 108, false)];
+        }
+
+        balloonsRef.current = nextList;
+        setBalloons(nextList);
+      }
+
+      rafId = requestAnimationFrame(tick);
+    };
+
+    rafId = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(rafId);
+  }, [roundResult, targets, createBalloon]);
+
+  const handlePopBalloon = (e, balloon) => {
+    e.preventDefault();
+    if (transitioningRef.current || !targetRef.current) return;
+
+    const exists = balloonsRef.current.some((b) => b.id === balloon.id);
+    if (!exists) return;
+
+    const currentTarget = targetRef.current;
+
+    if (balloon.value === currentTarget.value) {
+      // Hapus balon yang berhasil ditangkap
+      balloonsRef.current = balloonsRef.current.filter((b) => b.id !== balloon.id);
+      setBalloons([...balloonsRef.current]);
+
+      // Efek ledakan ceria di posisi balon
+      const popId = `pop-${balloon.id}-${Date.now()}`;
+      setPopEffects((prev) => [
+        ...prev,
+        { id: popId, x: balloon.x, y: balloon.y, value: balloon.value },
+      ]);
+      setTimeout(() => {
+        setPopEffects((prev) => prev.filter((p) => p.id !== popId));
+      }, 600);
+
+      const nextCaught = caughtRef.current + 1;
+      caughtRef.current = nextCaught;
+      setCaughtCount(nextCaught);
+
+      if (nextCaught >= TARGETS_PER_QUESTION) {
+        transitioningRef.current = true;
+        setIsTargetDone(true);
+        playSfx('win');
+        speak(`Hebat! Kamu berhasil menangkap ${currentTarget.speakLabel}!`);
+
+        clearPendingTimeout();
+        timeoutRef.current = setTimeout(() => {
+          const nextIdx = currentIndexRef.current + 1;
+          if (nextIdx < targetsRef.current.length) {
+            setCurrentIndex(nextIdx);
+            setupTargetStage(targetsRef.current[nextIdx], levelRef.current, nextIdx);
+          } else {
+            const reward = onCompleteRef.current(TOTAL_QUESTIONS);
+            setRoundResult(reward);
+            playSfx('win');
+            speak('Yeeey! Mata kamu jeli sekali! Kamu dapat bintang dan stiker baru!');
+          }
+        }, 1450);
+      } else {
+        playSfx('correct');
+        speak('Bagus! Tangkap satu lagi ya!', 0.95);
+      }
+    } else {
+      playSfx('wrong');
+      balloonsRef.current = balloonsRef.current.map((b) =>
+        b.id === balloon.id ? { ...b, isWrong: true } : b
+      );
+      setBalloons([...balloonsRef.current]);
+
+      speak(`Itu ${balloon.speakLabel}. Ayo cari ${currentTarget.speakLabel}!`, 0.95);
+
+      setTimeout(() => {
+        balloonsRef.current = balloonsRef.current.map((b) =>
+          b.id === balloon.id ? { ...b, isWrong: false } : b
+        );
+        setBalloons([...balloonsRef.current]);
+      }, 420);
+    }
+  };
+
+  // Layar Selesai Ronde
+  if (roundResult) {
+    return (
+      <div className="max-w-lg mx-auto bg-white rounded-3xl shadow-xl p-8 text-center border-4 border-yellow-300">
+        <div className="text-7xl mb-4 animate-bounce">🎉</div>
+        <h2 className="text-3xl font-extrabold text-purple-700 mb-2">Juara Tangkap Balon!</h2>
+        <p className="text-lg text-gray-600 mb-6">
+          Kamu sangat cepat dan fokus menangkap semua balon target!
+        </p>
+
+        <div className="flex justify-center items-center gap-2 bg-yellow-100 py-3 px-6 rounded-2xl mb-6">
+          <Star className="w-8 h-8 text-yellow-500 fill-yellow-400" />
+          <span className="text-2xl font-black text-yellow-700">+{TOTAL_QUESTIONS} Bintang</span>
+        </div>
+
+        {roundResult.newSticker && (
+          <div className="bg-purple-50 border-2 border-purple-200 rounded-2xl p-4 mb-6">
+            <p className="text-sm font-bold text-purple-600 flex items-center justify-center gap-1 mb-2">
+              <Sparkles className="w-4 h-4" /> Stiker Baru Terbuka!
+            </p>
+            <div className="text-6xl mb-1">{roundResult.newSticker.emoji}</div>
+            <p className="font-bold text-purple-800">{roundResult.newSticker.name}</p>
+          </div>
+        )}
+
+        <div className="flex gap-3 justify-center">
+          <button
+            onClick={onBack}
+            className="px-6 py-4 rounded-2xl bg-gray-200 hover:bg-gray-300 font-bold text-gray-700 text-lg cursor-pointer"
+          >
+            Menu Utama
+          </button>
+          <button
+            onClick={() => startRound(level)}
+            className="px-6 py-4 rounded-2xl bg-green-500 hover:bg-green-600 text-white font-bold text-lg flex items-center gap-2 shadow-lg cursor-pointer"
+          >
+            <RotateCcw className="w-5 h-5" /> Main Lagi
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  const currentTarget = targets[currentIndex];
+  if (!currentTarget) return null;
+
+  return (
+    <div className="max-w-2xl mx-auto">
+      {/* Bar Atas */}
+      <div className="flex items-center justify-between mb-4">
+        <button
+          onClick={() => {
+            clearPendingTimeout();
+            playSfx('click');
+            onBack();
+          }}
+          className="flex items-center gap-2 bg-white px-4 py-2.5 rounded-2xl shadow font-bold text-gray-700 hover:bg-gray-50 cursor-pointer"
+        >
+          <ArrowLeft className="w-5 h-5" /> Kembali
+        </button>
+
+        {/* Pilih Level */}
+        <div className="flex bg-white p-1 rounded-2xl shadow">
+          {[
+            { id: 1, label: 'Level 1 (Santai)' },
+            { id: 2, label: 'Level 2 (Cepat)' },
+          ].map((lv) => (
+            <button
+              key={lv.id}
+              onClick={() => {
+                playSfx('click');
+                setLevel(lv.id);
+              }}
+              className={`px-3 sm:px-4 py-1.5 rounded-xl font-bold text-xs sm:text-sm transition cursor-pointer ${
+                level === lv.id
+                  ? 'bg-purple-500 text-white shadow'
+                  : 'text-gray-600 hover:bg-purple-50'
+              }`}
+            >
+              {lv.label}
+            </button>
+          ))}
+        </div>
+
+        {/* Progres Soal */}
+        <div className="bg-white px-4 py-2 rounded-2xl shadow font-extrabold text-purple-600">
+          {currentIndex + 1} / {TOTAL_QUESTIONS}
+        </div>
+      </div>
+
+      {/* Kartu Permainan */}
+      <div className="bg-white rounded-3xl shadow-xl p-4 sm:p-6 border-4 border-purple-200">
+        {/* Panel Target Balon */}
+        <div className="flex flex-wrap items-center justify-between gap-3 bg-purple-50 border-2 border-purple-200 rounded-2xl px-4 py-3 mb-4">
+          <div className="flex items-center gap-3">
+            <div className="w-16 h-16 rounded-2xl bg-gradient-to-br from-violet-500 to-purple-600 text-white flex items-center justify-center text-4xl font-black shadow-md">
+              {currentTarget.value}
+            </div>
+            <div className="text-left">
+              <p className="text-xs font-bold text-purple-500 uppercase tracking-wide">
+                Target Balon
+              </p>
+              <p className="text-lg sm:text-xl font-black text-purple-900 capitalize">
+                Cari {currentTarget.kind} {currentTarget.value}
+              </p>
+              <div className="flex items-center gap-1.5 mt-1">
+                {Array.from({ length: TARGETS_PER_QUESTION }).map((_, idx) => (
+                  <span
+                    key={idx}
+                    className={`text-xl transition-all ${
+                      idx < caughtCount ? 'scale-110 opacity-100' : 'opacity-30 grayscale'
+                    }`}
+                  >
+                    🎈
+                  </span>
+                ))}
+                <span className="text-xs font-bold text-purple-700 ml-1">
+                  ({caughtCount}/{TARGETS_PER_QUESTION})
+                </span>
+              </div>
+            </div>
+          </div>
+
+          <button
+            onClick={() =>
+              speak(`Ayo tangkap balon ${currentTarget.speakLabel}!`)
+            }
+            className="flex items-center gap-2 bg-white hover:bg-purple-100 text-purple-700 border-2 border-purple-200 font-bold px-4 py-2 rounded-full transition cursor-pointer text-sm shadow-sm"
+          >
+            <Volume2 className="w-5 h-5" /> Dengarkan
+          </button>
+        </div>
+
+        {/* Area Langit Balon Melayang */}
+        <div className="relative h-[360px] sm:h-[420px] rounded-3xl overflow-hidden bg-gradient-to-b from-sky-300 via-sky-200 to-indigo-100 border-4 border-sky-200 shadow-inner select-none touch-none">
+          {/* Dekorasi Awan */}
+          <div className="absolute top-5 left-6 text-5xl opacity-50 pointer-events-none">☁️</div>
+          <div className="absolute top-12 right-8 text-6xl opacity-45 pointer-events-none">☁️</div>
+          <div className="absolute bottom-8 left-1/3 text-5xl opacity-35 pointer-events-none">☁️</div>
+
+          {/* Balon-balon Aktif */}
+          {balloons.map((b) => (
+            <button
+              key={b.id}
+              type="button"
+              onPointerDown={(e) => handlePopBalloon(e, b)}
+              style={{
+                left: `${b.x}%`,
+                top: `${b.y}%`,
+                transform: 'translate(-50%, -50%)',
+              }}
+              className="absolute flex flex-col items-center cursor-pointer focus:outline-none active:scale-90"
+            >
+              {/* Badan Balon */}
+              <div
+                className={`relative w-20 h-24 sm:w-22 sm:h-26 rounded-full bg-gradient-to-br ${b.color.bg} border-b-4 ${b.color.border} shadow-lg flex items-center justify-center transition-transform ${
+                  b.isWrong ? 'animate-shake ring-4 ring-red-400' : 'hover:scale-105'
+                }`}
+              >
+                {/* Kilau Cahaya Balon */}
+                <div className="absolute top-3 left-3.5 w-3.5 h-6 rounded-full bg-white/40 -rotate-20 pointer-events-none" />
+                <span className="text-3xl sm:text-4xl font-black text-white drop-shadow">
+                  {b.value}
+                </span>
+              </div>
+              {/* Simpul & Tali Balon */}
+              <div className={`w-3 h-2 rounded-b-full ${b.color.knot} -mt-0.5`} />
+              <div className="w-0.5 h-7 bg-white/80" />
+            </button>
+          ))}
+
+          {/* Efek Pecah Balon */}
+          {popEffects.map((pop) => (
+            <div
+              key={pop.id}
+              style={{
+                left: `${pop.x}%`,
+                top: `${pop.y}%`,
+                transform: 'translate(-50%, -50%)',
+              }}
+              className="absolute pointer-events-none flex flex-col items-center animate-ping"
+            >
+              <span className="text-5xl">✨</span>
+              <span className="text-xl font-black text-yellow-600 bg-white/90 px-2 rounded-full shadow">
+                {pop.value}!
+              </span>
+            </div>
+          ))}
+
+          {/* Banner Pujian Singkat Saat Target Selesai */}
+          {isTargetDone && (
+            <div className="absolute inset-0 bg-white/55 backdrop-blur-[2px] flex items-center justify-center z-10">
+              <div className="bg-white border-4 border-green-400 rounded-3xl px-8 py-5 shadow-2xl text-center animate-bounce">
+                <div className="text-5xl mb-1">🌟</div>
+                <p className="text-2xl font-black text-green-600">
+                  Hebat! {currentTarget.value} Tertangkap!
+                </p>
+              </div>
+            </div>
+          )}
+        </div>
+
+        <p className="text-center text-xs sm:text-sm text-gray-500 font-semibold mt-3">
+          💡 Ketuk balon yang bertuliskan <strong>{currentTarget.value}</strong> saat melayang ke atas!
+        </p>
+      </div>
+    </div>
+  );
+}

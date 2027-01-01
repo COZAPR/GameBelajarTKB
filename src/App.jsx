@@ -25,6 +25,9 @@ import {
 } from './utils/storage';
 import BacaSukuKata from './games/BacaSukuKata';
 import HitungSeru from './games/HitungSeru';
+import TebakPola from './games/TebakPola';
+import JalurLogika from './games/JalurLogika';
+import TangkapBalon from './games/TangkapBalon';
 
 const GAME_MODULES = [
   {
@@ -49,7 +52,7 @@ const GAME_MODULES = [
     desc: 'Lanjutkan urutan gambar & logika',
     emoji: '🧩',
     color: 'from-amber-400 to-orange-500 border-orange-700',
-    ready: false,
+    ready: true,
   },
   {
     id: 'logika',
@@ -57,7 +60,7 @@ const GAME_MODULES = [
     desc: 'Arahkan kelinci ke wortel',
     emoji: '🐰',
     color: 'from-emerald-400 to-green-500 border-green-700',
-    ready: false,
+    ready: true,
   },
   {
     id: 'motorik',
@@ -65,7 +68,7 @@ const GAME_MODULES = [
     desc: 'Cari huruf & angka melayang',
     emoji: '🎈',
     color: 'from-violet-400 to-purple-500 border-purple-700',
-    ready: false,
+    ready: true,
   },
 ];
 
@@ -252,6 +255,21 @@ export default function App() {
           />
         ) : activeGame === 'hitung' ? (
           <HitungSeru
+            onBack={() => setActiveGame(null)}
+            onComplete={handleGameComplete}
+          />
+        ) : activeGame === 'pola' ? (
+          <TebakPola
+            onBack={() => setActiveGame(null)}
+            onComplete={handleGameComplete}
+          />
+        ) : activeGame === 'logika' ? (
+          <JalurLogika
+            onBack={() => setActiveGame(null)}
+            onComplete={handleGameComplete}
+          />
+        ) : activeGame === 'motorik' ? (
+          <TangkapBalon
             onBack={() => setActiveGame(null)}
             onComplete={handleGameComplete}
           />
