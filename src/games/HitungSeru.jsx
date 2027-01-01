@@ -87,7 +87,6 @@ function createQuestion(level, type, theme) {
 }
 
 function buildRound(level) {
-  // Pastikan tiap ronde berisi campuran penjumlahan dan pengurangan
   const types = shuffle(['add', 'add', 'sub', 'sub', Math.random() > 0.5 ? 'add' : 'sub']);
   const pickedThemes = shuffle(THEMES).slice(0, TOTAL_QUESTIONS);
   return types.map((type, idx) => createQuestion(level, type, pickedThemes[idx]));
@@ -105,9 +104,9 @@ export default function HitungSeru({ onBack, onComplete }) {
   const speakQuestion = useCallback((q) => {
     if (!q) return;
     if (q.type === 'add') {
-      speak(`Ada ${q.a} ${q.theme.name}, ditambah ${q.b} ${q.theme.name}. Semuanya ada berapa?`);
+      speak(`Ayo hitung ${q.theme.name} ini! Ada berapa ${q.theme.name} semuanya?`);
     } else {
-      speak(`Ada ${q.a} ${q.theme.name}, diambil ${q.b}. Sisanya ada berapa?`);
+      speak(`Ada ${q.theme.name} yang diambil! Tinggal berapa ${q.theme.name} ya?`);
     }
   }, []);
 
@@ -132,7 +131,6 @@ export default function HitungSeru({ onBack, onComplete }) {
   const currentQ = questions[currentIndex];
   if (!currentQ) return null;
 
-  // Ketuk gambar satu per satu untuk membantu anak berhitung dengan suara
   const handleTapItem = (key) => {
     if (isAnswered) return;
     const existingIndex = countedKeys.indexOf(key);
@@ -153,11 +151,7 @@ export default function HitungSeru({ onBack, onComplete }) {
     if (num === currentQ.answer) {
       setIsAnswered(true);
       playSfx('win');
-      if (currentQ.type === 'add') {
-        speak(`Benar sekali! ${currentQ.a} ditambah ${currentQ.b} sama dengan ${currentQ.answer}`);
-      } else {
-        speak(`Pintar! ${currentQ.a} dikurangi ${currentQ.b} sama dengan ${currentQ.answer}`);
-      }
+      speak(`Benar sekali! Jawabannya ${currentQ.answer}!`);
     } else {
       playSfx('wrong');
       setWrongAnswer(num);
@@ -183,7 +177,6 @@ export default function HitungSeru({ onBack, onComplete }) {
     }
   };
 
-  // Layar Selesai Ronde
   if (roundResult) {
     return (
       <div className="max-w-lg mx-auto bg-white rounded-3xl shadow-xl p-8 text-center border-4 border-yellow-300">
@@ -230,7 +223,6 @@ export default function HitungSeru({ onBack, onComplete }) {
 
   return (
     <div className="max-w-2xl mx-auto">
-      {/* Bar Atas */}
       <div className="flex items-center justify-between mb-4">
         <button
           onClick={() => {
@@ -242,7 +234,6 @@ export default function HitungSeru({ onBack, onComplete }) {
           <ArrowLeft className="w-5 h-5" /> Kembali
         </button>
 
-        {/* Pilih Level */}
         <div className="flex bg-white p-1 rounded-2xl shadow">
           {[
             { id: 1, label: 'Level 1 (1–10)' },
@@ -265,15 +256,12 @@ export default function HitungSeru({ onBack, onComplete }) {
           ))}
         </div>
 
-        {/* Progres Soal */}
         <div className="bg-white px-4 py-2 rounded-2xl shadow font-extrabold text-sky-600">
           {currentIndex + 1} / {TOTAL_QUESTIONS}
         </div>
       </div>
 
-      {/* Kartu Soal */}
       <div className="bg-white rounded-3xl shadow-xl p-5 sm:p-7 text-center border-4 border-sky-200">
-        {/* Tombol Suara & Kalimat Matematika */}
         <div className="flex flex-wrap items-center justify-center gap-3 mb-5">
           <button
             onClick={() => speakQuestion(currentQ)}
@@ -295,7 +283,6 @@ export default function HitungSeru({ onBack, onComplete }) {
           )}
         </div>
 
-        {/* Persamaan Besar */}
         <div className="flex items-center justify-center gap-3 sm:gap-4 mb-5">
           <span className="text-4xl sm:text-5xl font-black text-sky-700">{currentQ.a}</span>
           <span
@@ -318,7 +305,6 @@ export default function HitungSeru({ onBack, onComplete }) {
           </span>
         </div>
 
-        {/* Area Visual Gambar untuk Dihitung */}
         <p className="text-xs sm:text-sm text-gray-500 font-semibold mb-3">
           {currentQ.type === 'add'
             ? '💡 Ketuk gambarnya satu per satu untuk membantu menghitung!'
@@ -327,7 +313,6 @@ export default function HitungSeru({ onBack, onComplete }) {
 
         {currentQ.type === 'add' ? (
           <div className="flex flex-col sm:flex-row items-center justify-center gap-3 mb-7">
-            {/* Kelompok A */}
             <div className="w-full sm:flex-1 bg-sky-50 border-2 border-sky-200 rounded-2xl p-3 flex flex-wrap justify-center gap-2">
               {Array.from({ length: currentQ.a }).map((_, idx) => {
                 const key = `a-${idx}`;
@@ -338,7 +323,9 @@ export default function HitungSeru({ onBack, onComplete }) {
                     type="button"
                     onClick={() => handleTapItem(key)}
                     className={`relative p-1.5 rounded-xl transition cursor-pointer active:scale-90 ${
-                      order !== -1 ? 'bg-yellow-200/80 ring-2 ring-yellow-400 scale-105' : 'hover:bg-sky-100'
+                      order !== -1
+                        ? 'bg-yellow-200/80 ring-2 ring-yellow-400 scale-105'
+                        : 'hover:bg-sky-100'
                     }`}
                   >
                     <span className={`${emojiSizeClass} leading-none block`}>
@@ -356,7 +343,6 @@ export default function HitungSeru({ onBack, onComplete }) {
 
             <span className="text-3xl font-black text-emerald-500">+</span>
 
-            {/* Kelompok B */}
             <div className="w-full sm:flex-1 bg-emerald-50 border-2 border-emerald-200 rounded-2xl p-3 flex flex-wrap justify-center gap-2">
               {Array.from({ length: currentQ.b }).map((_, idx) => {
                 const key = `b-${idx}`;
@@ -367,7 +353,9 @@ export default function HitungSeru({ onBack, onComplete }) {
                     type="button"
                     onClick={() => handleTapItem(key)}
                     className={`relative p-1.5 rounded-xl transition cursor-pointer active:scale-90 ${
-                      order !== -1 ? 'bg-yellow-200/80 ring-2 ring-yellow-400 scale-105' : 'hover:bg-emerald-100'
+                      order !== -1
+                        ? 'bg-yellow-200/80 ring-2 ring-yellow-400 scale-105'
+                        : 'hover:bg-emerald-100'
                     }`}
                   >
                     <span className={`${emojiSizeClass} leading-none block`}>
@@ -413,7 +401,9 @@ export default function HitungSeru({ onBack, onComplete }) {
                   type="button"
                   onClick={() => handleTapItem(key)}
                   className={`relative p-1.5 rounded-xl transition cursor-pointer active:scale-90 ${
-                    order !== -1 ? 'bg-yellow-200/80 ring-2 ring-yellow-400 scale-105' : 'hover:bg-rose-100'
+                    order !== -1
+                      ? 'bg-yellow-200/80 ring-2 ring-yellow-400 scale-105'
+                      : 'hover:bg-rose-100'
                   }`}
                 >
                   <span className={`${emojiSizeClass} leading-none block`}>
@@ -430,7 +420,6 @@ export default function HitungSeru({ onBack, onComplete }) {
           </div>
         )}
 
-        {/* Pilihan Jawaban atau Tombol Lanjut */}
         {!isAnswered ? (
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
             {currentQ.options.map((opt) => (
