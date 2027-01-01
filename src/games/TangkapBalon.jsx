@@ -1,30 +1,71 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { Volume2, ArrowLeft, Star, RotateCcw, Sparkles } from 'lucide-react';
 import { speak, playSfx } from '../utils/sound';
+import { shuffleArray, getSeenIds, markAsSeen } from '../utils/questionHistory';
 
+// Level 1: 26 Huruf Besar + 20 Angka (1–20) + 10 Suku Kata Dasar = 56 Target Unik
 const UPPER_LETTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('').map((ch) => ({
+  id: `L1_U_${ch}`,
   value: ch,
   kind: 'huruf',
+  poolKey: 'upper',
   speakLabel: `huruf ${ch}`,
 }));
 
-const LOWER_LETTERS = 'abcdefghijklmnopqrstuvwxyz'.split('').map((ch) => ({
-  value: ch,
-  kind: 'huruf kecil',
-  speakLabel: `huruf kecil ${ch.toUpperCase()}`,
-}));
-
-const NUMBERS_1_10 = Array.from({ length: 10 }, (_, i) => ({
+const NUMBERS_1_20 = Array.from({ length: 20 }, (_, i) => ({
+  id: `L1_N_${i + 1}`,
   value: String(i + 1),
   kind: 'angka',
+  poolKey: 'num1',
   speakLabel: `angka ${i + 1}`,
 }));
 
-const NUMBERS_11_20 = Array.from({ length: 10 }, (_, i) => ({
+const SYLLABLES_LV1 = ['BA', 'BI', 'BU', 'BE', 'BO', 'CA', 'DA', 'KA', 'LA', 'MA'].map((syl) => ({
+  id: `L1_S_${syl}`,
+  value: syl,
+  kind: 'suku kata',
+  poolKey: 'syl1',
+  speakLabel: `suku kata ${syl.toLowerCase()}`,
+}));
+
+// Level 2: 26 Huruf Kecil + 20 Angka (11–30) + 10 Suku Kata Lanjutan = 56 Target Unik
+const LOWER_LETTERS = 'abcdefghijklmnopqrstuvwxyz'.split('').map((ch) => ({
+  id: `L2_L_${ch}`,
+  value: ch,
+  kind: 'huruf kecil',
+  poolKey: 'lower',
+  speakLabel: `huruf kecil ${ch.toUpperCase()}`,
+}));
+
+const NUMBERS_11_30 = Array.from({ length: 20 }, (_, i) => ({
+  id: `L2_N_${i + 11}`,
   value: String(i + 11),
   kind: 'angka',
+  poolKey: 'num2',
   speakLabel: `angka ${i + 11}`,
 }));
+
+const SYLLABLES_LV2 = ['NA', 'PA', 'RA', 'SA', 'TA', 'MI', 'KU', 'RO', 'TO', 'SU'].map((syl) => ({
+  id: `L2_S_${syl}`,
+  value: syl,
+  kind: 'suku kata',
+  poolKey: 'syl2',
+  speakLabel: `suku kata ${syl.toLowerCase()}`,
+}));
+
+const POOLS_MAP = {
+  upper: UPPER_LETTERS,
+  num1: NUMBERS_1_20,
+  syl1: SYLLABLES_LV1,
+  lower: LOWER_LETTERS,
+  num2: NUMBERS_11_30,
+  syl2: SYLLABLES_LV2,
+};
+
+const FULL_POOL_BY_LEVEL = {
+  1: [...UPPER_LETTERS, ...NUMBERS_1_20, ...SYLLABLES_LV1],
+  2: [...LOWER_LETTERS, ...NUMBERS_11_30, ...SYLLABLES_LV2],
+};
 
 const BALLOON_COLORS = [
   { bg: 'from-rose-400 to-red-500', border: 'border-red-600', knot: 'bg-red-600' },
@@ -39,21 +80,46 @@ const LANES = [14, 32, 50, 68, 86];
 const TOTAL_QUESTIONS = 5;
 const TARGETS_PER_QUESTION = 2;
 
-function shuffle(arr) {
-  return [...arr].sort(() => Math.random() - 0.5);
-}
-
-function getPoolForTarget(target, level) {
-  if (target.kind === 'angka') {
-    return level === 1 ? NUMBERS_1_10 : NUMBERS_11_20;
-  }
-  return level === 1 ? UPPER_LETTERS : LOWER_LETTERS;
-}
-
 function buildRoundTargets(level) {
-  const letters = shuffle(level === 1 ? UPPER_LETTERS : LOWER_LETTERS).slice(0, 3);
-  const numbers = shuffle(level === 1 ? NUMBERS_1_10 : NUMBERS_11_20).slice(0, 2);
-  return shuffle([...letters, ...numbers]);
+  const deckKey = `balon_lv${level}`;
+  const seenSet = new Set(getSeenIds(deckKey));
+
+  const lettersPool = level === 1 ? UPPER_LETTERS : LOWER_LETTERS;
+  const numbersPool = level === 1 ? NUMBERS_1_20 : NUMBERS_11_30;
+  const syllablesPool = level === 1 ? SYLLABLES_LV1 : SYLLABLES_LV2;
+
+  const unseenLetters = shuffleArray(lettersPool.filter((t) => !seenSet.has(t.id)));
+  const unseenNumbers = shuffleArray(numbersPool.filter((t) => !seenSet.has(t.id)));
+  const unseenSyllables = shuffleArray(syllablesPool.filter((t) => !seenSet.has(t.id)));
+
+  // Ambil campuran seimbang (2 huruf + 2 angka + 1 suku kata) dari target yang belum pernah dimainkan
+  let picked = [
+    ...unseenLetters.slice(0, 2),
+    ...unseenNumbers.slice(0, 2),
+    ...unseenSyllables.slice(0, 1),
+  ];
+
+  // Jika salah satu kategori sudah habis, lengkapi dulu dari kategori lain yang masih baru
+  if (picked.length < TOTAL_QUESTIONS) {
+    const pickedIds = new Set(picked.map((t) => t.id));
+    const remainingUnseen = shuffleArray(
+      [...unseenLetters, ...unseenNumbers, ...unseenSyllables].filter(
+        (t) => !pickedIds.has(t.id)
+      )
+    );
+    picked = [...picked, ...remainingUnseen.slice(0, TOTAL_QUESTIONS - picked.length)];
+  }
+
+  // Jika sisa target baru kurang dari 5, lengkapi dari bank soal penuh
+  if (picked.length < TOTAL_QUESTIONS) {
+    const pickedIds = new Set(picked.map((t) => t.id));
+    const fallback = shuffleArray(
+      FULL_POOL_BY_LEVEL[level].filter((t) => !pickedIds.has(t.id))
+    );
+    picked = [...picked, ...fallback.slice(0, TOTAL_QUESTIONS - picked.length)];
+  }
+
+  return shuffleArray(picked);
 }
 
 export default function TangkapBalon({ onBack, onComplete }) {
@@ -65,6 +131,7 @@ export default function TangkapBalon({ onBack, onComplete }) {
   const [popEffects, setPopEffects] = useState([]);
   const [isTargetDone, setIsTargetDone] = useState(false);
   const [roundResult, setRoundResult] = useState(null);
+  const [seenCount, setSeenCount] = useState(0);
 
   const balloonsRef = useRef([]);
   const lastSpawnRef = useRef(0);
@@ -78,6 +145,8 @@ export default function TangkapBalon({ onBack, onComplete }) {
   const targetsRef = useRef([]);
   const onCompleteRef = useRef(onComplete);
   const timeoutRef = useRef(null);
+
+  const totalPoolSize = FULL_POOL_BY_LEVEL[level].length;
 
   useEffect(() => {
     onCompleteRef.current = onComplete;
@@ -103,7 +172,7 @@ export default function TangkapBalon({ onBack, onComplete }) {
 
     let item = target;
     if (!shouldBeTarget) {
-      const pool = getPoolForTarget(target, lv).filter((x) => x.value !== target.value);
+      const pool = (POOLS_MAP[target.poolKey] || []).filter((x) => x.value !== target.value);
       item = pool[Math.floor(Math.random() * pool.length)];
     }
 
@@ -146,7 +215,6 @@ export default function TangkapBalon({ onBack, onComplete }) {
       setIsTargetDone(false);
       setPopEffects([]);
 
-      // Munculkan 3 balon awal langsung agar layar langsung hidup
       const initial = [
         createBalloon(targetItem, lv, 86, true),
         createBalloon(targetItem, lv, 102, false),
@@ -169,6 +237,7 @@ export default function TangkapBalon({ onBack, onComplete }) {
       setTargets(picked);
       setCurrentIndex(0);
       setRoundResult(null);
+      setSeenCount(getSeenIds(`balon_lv${selectedLevel}`).length);
       setupTargetStage(picked[0], selectedLevel, 0);
     },
     [clearPendingTimeout, setupTargetStage]
@@ -178,7 +247,6 @@ export default function TangkapBalon({ onBack, onComplete }) {
     startRound(level);
   }, [level, startRound]);
 
-  // Loop animasi balon melayang halus ke atas
   useEffect(() => {
     if (roundResult || targets.length === 0) return;
 
@@ -193,7 +261,6 @@ export default function TangkapBalon({ onBack, onComplete }) {
       const lv = levelRef.current;
 
       if (currentTarget && !transitioningRef.current) {
-        // Gerakkan balon ke atas sambil sedikit bergoyang
         let nextList = balloonsRef.current
           .map((b) => {
             const nextY = b.y - b.speed * dt;
@@ -231,11 +298,9 @@ export default function TangkapBalon({ onBack, onComplete }) {
     const currentTarget = targetRef.current;
 
     if (balloon.value === currentTarget.value) {
-      // Hapus balon yang berhasil ditangkap
       balloonsRef.current = balloonsRef.current.filter((b) => b.id !== balloon.id);
       setBalloons([...balloonsRef.current]);
 
-      // Efek ledakan ceria di posisi balon
       const popId = `pop-${balloon.id}-${Date.now()}`;
       setPopEffects((prev) => [
         ...prev,
@@ -252,6 +317,15 @@ export default function TangkapBalon({ onBack, onComplete }) {
       if (nextCaught >= TARGETS_PER_QUESTION) {
         transitioningRef.current = true;
         setIsTargetDone(true);
+
+        const lv = levelRef.current;
+        const updatedSeen = markAsSeen(
+          `balon_lv${lv}`,
+          currentTarget.id,
+          FULL_POOL_BY_LEVEL[lv].length
+        );
+        setSeenCount(updatedSeen.length);
+
         playSfx('win');
         speak(`Hebat! Kamu berhasil menangkap ${currentTarget.speakLabel}!`);
 
@@ -270,7 +344,7 @@ export default function TangkapBalon({ onBack, onComplete }) {
         }, 1450);
       } else {
         playSfx('correct');
-        speak('Bagus! Tangkap satu lagi ya!', 0.95);
+        speak('Bagus! Tangkap satu lagi ya!', 0.96);
       }
     } else {
       playSfx('wrong');
@@ -279,7 +353,7 @@ export default function TangkapBalon({ onBack, onComplete }) {
       );
       setBalloons([...balloonsRef.current]);
 
-      speak(`Itu ${balloon.speakLabel}. Ayo cari ${currentTarget.speakLabel}!`, 0.95);
+      speak(`Itu ${balloon.speakLabel}. Ayo cari ${currentTarget.speakLabel}!`, 0.96);
 
       setTimeout(() => {
         balloonsRef.current = balloonsRef.current.map((b) =>
@@ -290,7 +364,6 @@ export default function TangkapBalon({ onBack, onComplete }) {
     }
   };
 
-  // Layar Selesai Ronde
   if (roundResult) {
     return (
       <div className="max-w-lg mx-auto bg-white rounded-3xl shadow-xl p-8 text-center border-4 border-yellow-300">
@@ -338,7 +411,6 @@ export default function TangkapBalon({ onBack, onComplete }) {
 
   return (
     <div className="max-w-2xl mx-auto">
-      {/* Bar Atas */}
       <div className="flex items-center justify-between mb-4">
         <button
           onClick={() => {
@@ -351,7 +423,6 @@ export default function TangkapBalon({ onBack, onComplete }) {
           <ArrowLeft className="w-5 h-5" /> Kembali
         </button>
 
-        {/* Pilih Level */}
         <div className="flex bg-white p-1 rounded-2xl shadow">
           {[
             { id: 1, label: 'Level 1 (Santai)' },
@@ -374,18 +445,25 @@ export default function TangkapBalon({ onBack, onComplete }) {
           ))}
         </div>
 
-        {/* Progres Soal */}
         <div className="bg-white px-4 py-2 rounded-2xl shadow font-extrabold text-purple-600">
           {currentIndex + 1} / {TOTAL_QUESTIONS}
         </div>
       </div>
 
-      {/* Kartu Permainan */}
       <div className="bg-white rounded-3xl shadow-xl p-4 sm:p-6 border-4 border-purple-200">
-        {/* Panel Target Balon */}
+        <div className="flex justify-end mb-2">
+          <span className="text-xs font-bold bg-purple-50 text-purple-700 px-3 py-1 rounded-full border border-purple-200">
+            Target selesai: {seenCount}/{totalPoolSize}
+          </span>
+        </div>
+
         <div className="flex flex-wrap items-center justify-between gap-3 bg-purple-50 border-2 border-purple-200 rounded-2xl px-4 py-3 mb-4">
           <div className="flex items-center gap-3">
-            <div className="w-16 h-16 rounded-2xl bg-gradient-to-br from-violet-500 to-purple-600 text-white flex items-center justify-center text-4xl font-black shadow-md">
+            <div
+              className={`w-16 h-16 rounded-2xl bg-gradient-to-br from-violet-500 to-purple-600 text-white flex items-center justify-center font-black shadow-md ${
+                currentTarget.value.length >= 2 ? 'text-3xl' : 'text-4xl'
+              }`}
+            >
               {currentTarget.value}
             </div>
             <div className="text-left">
@@ -414,23 +492,18 @@ export default function TangkapBalon({ onBack, onComplete }) {
           </div>
 
           <button
-            onClick={() =>
-              speak(`Ayo tangkap balon ${currentTarget.speakLabel}!`)
-            }
+            onClick={() => speak(`Ayo tangkap balon ${currentTarget.speakLabel}!`)}
             className="flex items-center gap-2 bg-white hover:bg-purple-100 text-purple-700 border-2 border-purple-200 font-bold px-4 py-2 rounded-full transition cursor-pointer text-sm shadow-sm"
           >
             <Volume2 className="w-5 h-5" /> Dengarkan
           </button>
         </div>
 
-        {/* Area Langit Balon Melayang */}
         <div className="relative h-[360px] sm:h-[420px] rounded-3xl overflow-hidden bg-gradient-to-b from-sky-300 via-sky-200 to-indigo-100 border-4 border-sky-200 shadow-inner select-none touch-none">
-          {/* Dekorasi Awan */}
           <div className="absolute top-5 left-6 text-5xl opacity-50 pointer-events-none">☁️</div>
           <div className="absolute top-12 right-8 text-6xl opacity-45 pointer-events-none">☁️</div>
           <div className="absolute bottom-8 left-1/3 text-5xl opacity-35 pointer-events-none">☁️</div>
 
-          {/* Balon-balon Aktif */}
           {balloons.map((b) => (
             <button
               key={b.id}
@@ -443,25 +516,25 @@ export default function TangkapBalon({ onBack, onComplete }) {
               }}
               className="absolute flex flex-col items-center cursor-pointer focus:outline-none active:scale-90"
             >
-              {/* Badan Balon */}
               <div
                 className={`relative w-20 h-24 sm:w-22 sm:h-26 rounded-full bg-gradient-to-br ${b.color.bg} border-b-4 ${b.color.border} shadow-lg flex items-center justify-center transition-transform ${
                   b.isWrong ? 'animate-shake ring-4 ring-red-400' : 'hover:scale-105'
                 }`}
               >
-                {/* Kilau Cahaya Balon */}
                 <div className="absolute top-3 left-3.5 w-3.5 h-6 rounded-full bg-white/40 -rotate-20 pointer-events-none" />
-                <span className="text-3xl sm:text-4xl font-black text-white drop-shadow">
+                <span
+                  className={`font-black text-white drop-shadow ${
+                    b.value.length >= 2 ? 'text-2xl sm:text-3xl' : 'text-3xl sm:text-4xl'
+                  }`}
+                >
                   {b.value}
                 </span>
               </div>
-              {/* Simpul & Tali Balon */}
               <div className={`w-3 h-2 rounded-b-full ${b.color.knot} -mt-0.5`} />
               <div className="w-0.5 h-7 bg-white/80" />
             </button>
           ))}
 
-          {/* Efek Pecah Balon */}
           {popEffects.map((pop) => (
             <div
               key={pop.id}
@@ -479,7 +552,6 @@ export default function TangkapBalon({ onBack, onComplete }) {
             </div>
           ))}
 
-          {/* Banner Pujian Singkat Saat Target Selesai */}
           {isTargetDone && (
             <div className="absolute inset-0 bg-white/55 backdrop-blur-[2px] flex items-center justify-center z-10">
               <div className="bg-white border-4 border-green-400 rounded-3xl px-8 py-5 shadow-2xl text-center animate-bounce">

@@ -1,7 +1,9 @@
 import { useState, useEffect, useCallback } from 'react';
 import { Volume2, ArrowLeft, Star, RotateCcw, Sparkles } from 'lucide-react';
 import { speak, playSfx } from '../utils/sound';
+import { shuffleArray, getSeenIds, markAsSeen } from '../utils/questionHistory';
 
+// 8 Kategori x 8 Benda = 64 Gambar Variasi
 const ITEM_GROUPS = [
   {
     id: 'buah',
@@ -13,6 +15,8 @@ const ITEM_GROUPS = [
       { emoji: '🍓', name: 'stroberi' },
       { emoji: '🍉', name: 'semangka' },
       { emoji: '🍊', name: 'jeruk' },
+      { emoji: '🍍', name: 'nanas' },
+      { emoji: '🍒', name: 'ceri' },
     ],
   },
   {
@@ -25,6 +29,8 @@ const ITEM_GROUPS = [
       { emoji: '🦆', name: 'bebek' },
       { emoji: '🦋', name: 'kupu-kupu' },
       { emoji: '🐟', name: 'ikan' },
+      { emoji: '🦁', name: 'singa' },
+      { emoji: '🐸', name: 'katak' },
     ],
   },
   {
@@ -37,6 +43,8 @@ const ITEM_GROUPS = [
       { emoji: '✈️', name: 'pesawat' },
       { emoji: '⛵', name: 'kapal' },
       { emoji: '🚲', name: 'sepeda' },
+      { emoji: '🚀', name: 'roket' },
+      { emoji: '🚁', name: 'helikopter' },
     ],
   },
   {
@@ -48,17 +56,71 @@ const ITEM_GROUPS = [
       { emoji: '☀️', name: 'matahari' },
       { emoji: '🌈', name: 'pelangi' },
       { emoji: '☁️', name: 'awan' },
-      { emoji: '🚀', name: 'roket' },
+      { emoji: '⚡', name: 'petir' },
+      { emoji: '🌍', name: 'bumi' },
+      { emoji: '❄️', name: 'salju' },
+    ],
+  },
+  {
+    id: 'makanan',
+    label: 'makanan',
+    items: [
+      { emoji: '🍞', name: 'roti' },
+      { emoji: '🍩', name: 'donat' },
+      { emoji: '🍰', name: 'kue' },
+      { emoji: '🧀', name: 'keju' },
+      { emoji: '🍕', name: 'pizza' },
+      { emoji: '🍦', name: 'es krim' },
+      { emoji: '🥚', name: 'telur' },
+      { emoji: '🍬', name: 'permen' },
+    ],
+  },
+  {
+    id: 'sayuran',
+    label: 'sayuran',
+    items: [
+      { emoji: '🥕', name: 'wortel' },
+      { emoji: '🌽', name: 'jagung' },
+      { emoji: '🍅', name: 'tomat' },
+      { emoji: '🥦', name: 'brokoli' },
+      { emoji: '🍄', name: 'jamur' },
+      { emoji: '🌶️', name: 'cabai' },
+      { emoji: '🥒', name: 'mentimun' },
+      { emoji: '🍆', name: 'terong' },
+    ],
+  },
+  {
+    id: 'sekolah',
+    label: 'alat sekolah',
+    items: [
+      { emoji: '📖', name: 'buku' },
+      { emoji: '✏️', name: 'pensil' },
+      { emoji: '✂️', name: 'gunting' },
+      { emoji: '📏', name: 'penggaris' },
+      { emoji: '🎒', name: 'tas' },
+      { emoji: '🔔', name: 'lonceng' },
+      { emoji: '⏰', name: 'jam' },
+      { emoji: '🔑', name: 'kunci' },
+    ],
+  },
+  {
+    id: 'alam',
+    label: 'benda alam',
+    items: [
+      { emoji: '🌸', name: 'bunga' },
+      { emoji: '🌳', name: 'pohon' },
+      { emoji: '🍃', name: 'daun' },
+      { emoji: '🌵', name: 'kaktus' },
+      { emoji: '🔥', name: 'api' },
+      { emoji: '💧', name: 'air' },
+      { emoji: '🪨', name: 'batu' },
+      { emoji: '🐚', name: 'kerang' },
     ],
   },
 ];
 
 const ALL_ITEMS = ITEM_GROUPS.flatMap((g) => g.items);
 const TOTAL_QUESTIONS = 5;
-
-function shuffle(arr) {
-  return [...arr].sort(() => Math.random() - 0.5);
-}
 
 function buildSequenceOptions(patternItems, answer) {
   const uniqueMap = new Map();
@@ -69,7 +131,7 @@ function buildSequenceOptions(patternItems, answer) {
     }
   }
 
-  const pool = shuffle(ALL_ITEMS);
+  const pool = shuffleArray(ALL_ITEMS);
   for (const item of pool) {
     if (uniqueMap.size >= 4) break;
     if (!uniqueMap.has(item.emoji)) {
@@ -77,15 +139,10 @@ function buildSequenceOptions(patternItems, answer) {
     }
   }
 
-  return shuffle(Array.from(uniqueMap.values()));
+  return shuffleArray(Array.from(uniqueMap.values()));
 }
 
-function createSequenceQuestion(patternType) {
-  const picked = shuffle(ALL_ITEMS);
-  const a = picked[0];
-  const b = picked[1];
-  const c = picked[2];
-
+function makeSequenceFromItems(id, patternType, a, b, c) {
   let sequence = [];
   let missingIndex = 4;
   let badge = 'Lanjutkan Pola';
@@ -98,6 +155,10 @@ function createSequenceQuestion(patternType) {
     sequence = [a, a, b, b, a, a];
     missingIndex = 5;
     badge = 'Pola Berpasangan';
+  } else if (patternType === 'ABB') {
+    sequence = [a, b, b, a, b, b];
+    missingIndex = 5;
+    badge = 'Pola 1 Lalu 2';
   } else if (patternType === 'ABC') {
     sequence = [a, b, c, a, b, c];
     missingIndex = 5;
@@ -110,6 +171,10 @@ function createSequenceQuestion(patternType) {
     sequence = [a, b, a, b, a, b];
     missingIndex = 3;
     badge = 'Isi Bagian Tengah';
+  } else if (patternType === 'AABB_MID') {
+    sequence = [a, a, b, b, a, a];
+    missingIndex = 3;
+    badge = 'Isi Tengah Berpasangan';
   } else {
     sequence = [a, b, c, a, b, c];
     missingIndex = 4;
@@ -117,15 +182,14 @@ function createSequenceQuestion(patternType) {
   }
 
   const answer = sequence[missingIndex];
-  const options = buildSequenceOptions(sequence, answer);
 
   return {
+    id,
     mode: 'sequence',
     badge,
     sequence,
     missingIndex,
     answer,
-    options,
     promptText:
       missingIndex === sequence.length - 1
         ? 'Gambar apa selanjutnya untuk mengisi tanda tanya?'
@@ -139,71 +203,158 @@ function createSequenceQuestion(patternType) {
   };
 }
 
-function createOddSameQuestion() {
-  const [common, odd] = shuffle(ALL_ITEMS);
-  const cards = shuffle([
-    { id: 'c1', item: common, isOdd: false },
-    { id: 'c2', item: common, isOdd: false },
-    { id: 'c3', item: common, isOdd: false },
-    { id: 'odd', item: odd, isOdd: true },
-  ]);
+// Bangun 60 soal unik tetap per level agar anti-ulang akurat (12 ronde penuh tanpa ulang)
+function createStaticDecks() {
+  const n = ALL_ITEMS.length; // 64 gambar
+  const level1 = [];
+  const level2 = [];
 
-  return {
-    mode: 'odd',
-    badge: 'Cari yang Berbeda',
-    cards,
-    answer: odd,
-    promptText: 'Mana 1 gambar yang berbeda sendiri?',
-    voicePrompt: 'Ayo lihat baik-baik! Mana satu gambar yang berbeda sendiri?',
-    successText: `Betul! ${odd.name.toUpperCase()} berbeda sendiri`,
-    successVoice: `Pintar! ${odd.name} berbeda sendiri!`,
-  };
-}
-
-function createOddCategoryQuestion() {
-  const [mainGroup, otherGroup] = shuffle(ITEM_GROUPS);
-  const mainItems = shuffle(mainGroup.items).slice(0, 3);
-  const oddItem = shuffle(otherGroup.items)[0];
-
-  const cards = shuffle([
-    { id: 'm1', item: mainItems[0], isOdd: false },
-    { id: 'm2', item: mainItems[1], isOdd: false },
-    { id: 'm3', item: mainItems[2], isOdd: false },
-    { id: 'odd', item: oddItem, isOdd: true },
-  ]);
-
-  return {
-    mode: 'odd',
-    badge: 'Beda Kelompok',
-    cards,
-    answer: oddItem,
-    promptText: `Mana 1 gambar yang BUKAN ${mainGroup.label}?`,
-    voicePrompt: `Ayo cari! Mana satu gambar yang bukan ${mainGroup.label}?`,
-    successText: `Hebat! ${oddItem.name.toUpperCase()} bukan ${mainGroup.label}`,
-    successVoice: `Benar sekali! ${oddItem.name} bukan ${mainGroup.label}!`,
-  };
-}
-
-function buildRound(level) {
-  if (level === 1) {
-    const builders = shuffle([
-      () => createSequenceQuestion('ABAB'),
-      () => createSequenceQuestion('ABAB'),
-      () => createSequenceQuestion('AABB'),
-      () => createOddSameQuestion(),
-      () => createOddSameQuestion(),
-    ]);
-    return builders.map((fn) => fn());
+  // LEVEL 1: 18 ABAB + 14 AABB + 12 ABB + 16 ODD_SAME = 60 soal unik
+  for (let i = 0; i < 18; i++) {
+    const a = ALL_ITEMS[(i * 3) % n];
+    const b = ALL_ITEMS[(i * 3 + 11) % n];
+    level1.push(makeSequenceFromItems(`l1_abab_${i}`, 'ABAB', a, b, null));
+  }
+  for (let i = 0; i < 14; i++) {
+    const a = ALL_ITEMS[(i * 4 + 5) % n];
+    const b = ALL_ITEMS[(i * 4 + 22) % n];
+    level1.push(makeSequenceFromItems(`l1_aabb_${i}`, 'AABB', a, b, null));
+  }
+  for (let i = 0; i < 12; i++) {
+    const a = ALL_ITEMS[(i * 5 + 2) % n];
+    const b = ALL_ITEMS[(i * 5 + 29) % n];
+    level1.push(makeSequenceFromItems(`l1_abb_${i}`, 'ABB', a, b, null));
+  }
+  for (let i = 0; i < 16; i++) {
+    const common = ALL_ITEMS[(i * 4 + 1) % n];
+    const odd = ALL_ITEMS[(i * 4 + 35) % n];
+    level1.push({
+      id: `l1_odd_${i}`,
+      mode: 'odd',
+      badge: 'Cari yang Berbeda',
+      baseCards: [
+        { id: 'c1', item: common, isOdd: false },
+        { id: 'c2', item: common, isOdd: false },
+        { id: 'c3', item: common, isOdd: false },
+        { id: 'odd', item: odd, isOdd: true },
+      ],
+      answer: odd,
+      promptText: 'Mana 1 gambar yang berbeda sendiri?',
+      voicePrompt: 'Ayo lihat baik-baik! Mana satu gambar yang berbeda sendiri?',
+      successText: `Betul! ${odd.name.toUpperCase()} berbeda sendiri`,
+      successVoice: `Pintar! ${odd.name} berbeda sendiri!`,
+    });
   }
 
-  const builders = shuffle([
-    () => createSequenceQuestion('ABC'),
-    () => createSequenceQuestion('AAB'),
-    () => createSequenceQuestion(Math.random() > 0.5 ? 'ABAB_MID' : 'ABC_MID'),
-    () => createOddCategoryQuestion(),
-    () => createOddCategoryQuestion(),
-  ]);
-  return builders.map((fn) => fn());
+  // LEVEL 2: 12 ABC + 10 AAB + 8 ABAB_MID + 8 ABC_MID + 6 AABB_MID + 16 ODD_CATEGORY = 60 soal unik
+  for (let i = 0; i < 12; i++) {
+    const a = ALL_ITEMS[(i * 5) % n];
+    const b = ALL_ITEMS[(i * 5 + 17) % n];
+    const c = ALL_ITEMS[(i * 5 + 37) % n];
+    level2.push(makeSequenceFromItems(`l2_abc_${i}`, 'ABC', a, b, c));
+  }
+  for (let i = 0; i < 10; i++) {
+    const a = ALL_ITEMS[(i * 6 + 3) % n];
+    const b = ALL_ITEMS[(i * 6 + 25) % n];
+    level2.push(makeSequenceFromItems(`l2_aab_${i}`, 'AAB', a, b, null));
+  }
+  for (let i = 0; i < 8; i++) {
+    const a = ALL_ITEMS[(i * 7 + 4) % n];
+    const b = ALL_ITEMS[(i * 7 + 31) % n];
+    level2.push(makeSequenceFromItems(`l2_ababmid_${i}`, 'ABAB_MID', a, b, null));
+  }
+  for (let i = 0; i < 8; i++) {
+    const a = ALL_ITEMS[(i * 7 + 9) % n];
+    const b = ALL_ITEMS[(i * 7 + 23) % n];
+    const c = ALL_ITEMS[(i * 7 + 45) % n];
+    level2.push(makeSequenceFromItems(`l2_abcmid_${i}`, 'ABC_MID', a, b, c));
+  }
+  for (let i = 0; i < 6; i++) {
+    const a = ALL_ITEMS[(i * 9 + 6) % n];
+    const b = ALL_ITEMS[(i * 9 + 28) % n];
+    level2.push(makeSequenceFromItems(`l2_aabbmid_${i}`, 'AABB_MID', a, b, null));
+  }
+  // 2 soal beda kelompok untuk masing-masing dari 8 kategori = 16 soal unik
+  ITEM_GROUPS.forEach((mainGroup, gIdx) => {
+    for (let variant = 0; variant < 2; variant++) {
+      const otherGroup = ITEM_GROUPS[(gIdx + 2 + variant * 3) % ITEM_GROUPS.length];
+      const offset = variant * 3;
+      const m1 = mainGroup.items[offset % mainGroup.items.length];
+      const m2 = mainGroup.items[(offset + 1) % mainGroup.items.length];
+      const m3 = mainGroup.items[(offset + 2) % mainGroup.items.length];
+      const oddItem = otherGroup.items[(gIdx + variant * 4) % otherGroup.items.length];
+
+      level2.push({
+        id: `l2_cat_${gIdx}_${variant}`,
+        mode: 'odd',
+        badge: 'Beda Kelompok',
+        baseCards: [
+          { id: 'm1', item: m1, isOdd: false },
+          { id: 'm2', item: m2, isOdd: false },
+          { id: 'm3', item: m3, isOdd: false },
+          { id: 'odd', item: oddItem, isOdd: true },
+        ],
+        answer: oddItem,
+        promptText: `Mana 1 gambar yang BUKAN ${mainGroup.label}?`,
+        voicePrompt: `Ayo cari! Mana satu gambar yang bukan ${mainGroup.label}?`,
+        successText: `Hebat! ${oddItem.name.toUpperCase()} bukan ${mainGroup.label}`,
+        successVoice: `Benar sekali! Itu ${oddItem.name}. Bukan ${mainGroup.label}!`,
+      });
+    }
+  });
+
+  return { 1: level1, 2: level2 };
+}
+
+const DECKS_BY_LEVEL = createStaticDecks();
+
+function buildRound(level) {
+  const deckKey = `pola_lv${level}`;
+  const fullDeck = DECKS_BY_LEVEL[level];
+  const seenSet = new Set(getSeenIds(deckKey));
+
+  const unseenSeq = shuffleArray(
+    fullDeck.filter((q) => q.mode === 'sequence' && !seenSet.has(q.id))
+  );
+  const unseenOdd = shuffleArray(
+    fullDeck.filter((q) => q.mode === 'odd' && !seenSet.has(q.id))
+  );
+
+  // Campuran seimbang: 3-4 soal pola urutan + 1-2 soal cari berbeda dari soal yang belum pernah dimainkan
+  const targetOdd = Math.random() > 0.4 ? 2 : 1;
+  const targetSeq = TOTAL_QUESTIONS - targetOdd;
+
+  let picked = [
+    ...unseenSeq.slice(0, targetSeq),
+    ...unseenOdd.slice(0, targetOdd),
+  ];
+
+  if (picked.length < TOTAL_QUESTIONS) {
+    const pickedIds = new Set(picked.map((q) => q.id));
+    const remainingUnseen = shuffleArray(
+      [...unseenSeq, ...unseenOdd].filter((q) => !pickedIds.has(q.id))
+    );
+    picked = [...picked, ...remainingUnseen.slice(0, TOTAL_QUESTIONS - picked.length)];
+  }
+
+  if (picked.length < TOTAL_QUESTIONS) {
+    const pickedIds = new Set(picked.map((q) => q.id));
+    const fallback = shuffleArray(fullDeck.filter((q) => !pickedIds.has(q.id)));
+    picked = [...picked, ...fallback.slice(0, TOTAL_QUESTIONS - picked.length)];
+  }
+
+  return shuffleArray(picked).map((q) => {
+    if (q.mode === 'sequence') {
+      return {
+        ...q,
+        options: buildSequenceOptions(q.sequence, q.answer),
+      };
+    }
+    return {
+      ...q,
+      cards: shuffleArray(q.baseCards),
+    };
+  });
 }
 
 export default function TebakPola({ onBack, onComplete }) {
@@ -213,6 +364,10 @@ export default function TebakPola({ onBack, onComplete }) {
   const [wrongKey, setWrongKey] = useState(null);
   const [isAnswered, setIsAnswered] = useState(false);
   const [roundResult, setRoundResult] = useState(null);
+  const [seenCount, setSeenCount] = useState(0);
+
+  const deckKey = `pola_lv${level}`;
+  const totalPoolSize = DECKS_BY_LEVEL[level].length;
 
   const startRound = useCallback((selectedLevel) => {
     const picked = buildRound(selectedLevel);
@@ -221,6 +376,7 @@ export default function TebakPola({ onBack, onComplete }) {
     setWrongKey(null);
     setIsAnswered(false);
     setRoundResult(null);
+    setSeenCount(getSeenIds(`pola_lv${selectedLevel}`).length);
     speak(picked[0].voicePrompt);
   }, []);
 
@@ -233,7 +389,7 @@ export default function TebakPola({ onBack, onComplete }) {
 
   const handleTapPatternItem = (item) => {
     playSfx('click');
-    speak(item.name, 0.95);
+    speak(item.name, 0.96);
   };
 
   const handleSequenceChoice = (opt) => {
@@ -241,6 +397,8 @@ export default function TebakPola({ onBack, onComplete }) {
 
     if (opt.emoji === currentQ.answer.emoji) {
       setIsAnswered(true);
+      const updatedSeen = markAsSeen(deckKey, currentQ.id, totalPoolSize);
+      setSeenCount(updatedSeen.length);
       playSfx('win');
       speak(currentQ.successVoice);
     } else {
@@ -256,6 +414,8 @@ export default function TebakPola({ onBack, onComplete }) {
 
     if (card.isOdd) {
       setIsAnswered(true);
+      const updatedSeen = markAsSeen(deckKey, currentQ.id, totalPoolSize);
+      setSeenCount(updatedSeen.length);
       playSfx('win');
       speak(currentQ.successVoice);
     } else {
@@ -326,7 +486,6 @@ export default function TebakPola({ onBack, onComplete }) {
 
   return (
     <div className="max-w-2xl mx-auto">
-      {/* Bar Atas */}
       <div className="flex items-center justify-between mb-4">
         <button
           onClick={() => {
@@ -338,7 +497,6 @@ export default function TebakPola({ onBack, onComplete }) {
           <ArrowLeft className="w-5 h-5" /> Kembali
         </button>
 
-        {/* Pilih Level */}
         <div className="flex bg-white p-1 rounded-2xl shadow">
           {[1, 2].map((lv) => (
             <button
@@ -358,14 +516,18 @@ export default function TebakPola({ onBack, onComplete }) {
           ))}
         </div>
 
-        {/* Progres Soal */}
         <div className="bg-white px-4 py-2 rounded-2xl shadow font-extrabold text-orange-600">
           {currentIndex + 1} / {TOTAL_QUESTIONS}
         </div>
       </div>
 
-      {/* Kartu Soal */}
       <div className="bg-white rounded-3xl shadow-xl p-5 sm:p-8 text-center border-4 border-amber-200">
+        <div className="flex justify-end mb-2">
+          <span className="text-xs font-bold bg-amber-50 text-amber-700 px-3 py-1 rounded-full border border-amber-200">
+            Pola selesai: {seenCount}/{totalPoolSize}
+          </span>
+        </div>
+
         <div className="flex flex-wrap items-center justify-center gap-2 mb-4">
           <span className="bg-amber-100 text-amber-800 text-xs sm:text-sm font-black px-3.5 py-1.5 rounded-full">
             🧩 {currentQ.badge}
@@ -384,7 +546,6 @@ export default function TebakPola({ onBack, onComplete }) {
 
         {currentQ.mode === 'sequence' ? (
           <>
-            {/* Barisan Pola */}
             <div className="bg-amber-50/80 border-2 border-amber-200 rounded-2xl p-4 mb-3 flex items-center justify-center gap-2 sm:gap-3 flex-wrap">
               {currentQ.sequence.map((item, idx) => {
                 const isMissing = idx === currentQ.missingIndex;
@@ -425,7 +586,6 @@ export default function TebakPola({ onBack, onComplete }) {
               💡 Ketuk gambar di atas untuk mendengar urutannya satu per satu!
             </p>
 
-            {/* Pilihan Jawaban Pola */}
             {!isAnswered ? (
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                 {currentQ.options.map((opt) => (
@@ -459,7 +619,6 @@ export default function TebakPola({ onBack, onComplete }) {
           </>
         ) : (
           <>
-            {/* Mode Cari yang Berbeda (Grid 2x2 Besar) */}
             <div className="grid grid-cols-2 gap-4 max-w-md mx-auto mb-6">
               {currentQ.cards.map((card) => {
                 const isWinnerCard = isAnswered && card.isOdd;

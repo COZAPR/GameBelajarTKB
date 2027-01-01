@@ -1,39 +1,92 @@
 import { useState, useEffect, useCallback } from 'react';
 import { Volume2, ArrowLeft, Star, RotateCcw, Sparkles, RefreshCw } from 'lucide-react';
 import { speak, playSfx } from '../utils/sound';
+import { shuffleArray, getSeenIds, markAsSeen } from '../utils/questionHistory';
 
 const THEMES = [
   { emoji: '🍎', name: 'apel' },
   { emoji: '🍌', name: 'pisang' },
   { emoji: '🍓', name: 'stroberi' },
   { emoji: '🍊', name: 'jeruk' },
+  { emoji: '🍇', name: 'anggur' },
+  { emoji: '🍉', name: 'semangka' },
+  { emoji: '🍍', name: 'nanas' },
+  { emoji: '🍒', name: 'ceri' },
   { emoji: '🐱', name: 'kucing' },
   { emoji: '🐰', name: 'kelinci' },
   { emoji: '🦆', name: 'bebek' },
+  { emoji: '🐸', name: 'katak' },
+  { emoji: '🐟', name: 'ikan' },
+  { emoji: '🦋', name: 'kupu-kupu' },
+  { emoji: '🐝', name: 'lebah' },
   { emoji: '🚗', name: 'mobil' },
+  { emoji: '✈️', name: 'pesawat' },
+  { emoji: '🚀', name: 'roket' },
   { emoji: '🎈', name: 'balon' },
   { emoji: '🍪', name: 'kue' },
+  { emoji: '🍩', name: 'donat' },
+  { emoji: '🍦', name: 'es krim' },
+  { emoji: '⭐', name: 'bintang' },
+  { emoji: '🌸', name: 'bunga' },
 ];
 
 const TOTAL_QUESTIONS = 5;
 
-function randInt(min, max) {
-  return Math.floor(Math.random() * (max - min + 1)) + min;
+function buildEquationPools(level) {
+  const addPool = [];
+  const subPool = [];
+
+  if (level === 1) {
+    // 45 soal penjumlahan unik (hasil 2–10)
+    for (let a = 1; a <= 9; a++) {
+      for (let b = 1; b <= 10 - a; b++) {
+        addPool.push({ id: `add_${a}_${b}`, type: 'add', a, b, answer: a + b });
+      }
+    }
+    // 45 soal pengurangan unik (bilangan 2–10, hasil 1–9)
+    for (let a = 2; a <= 10; a++) {
+      for (let b = 1; b < a; b++) {
+        subPool.push({ id: `sub_${a}_${b}`, type: 'sub', a, b, answer: a - b });
+      }
+    }
+  } else {
+    // 83 soal penjumlahan unik (hasil 11–20)
+    for (let a = 2; a <= 12; a++) {
+      for (let b = 2; b <= 12; b++) {
+        const sum = a + b;
+        if (sum >= 11 && sum <= 20) {
+          addPool.push({ id: `add_${a}_${b}`, type: 'add', a, b, answer: sum });
+        }
+      }
+    }
+    // 89 soal pengurangan unik (bilangan 11–20, dikurangi 2–10)
+    for (let a = 11; a <= 20; a++) {
+      for (let b = 2; b <= 10; b++) {
+        const diff = a - b;
+        if (diff >= 2) {
+          subPool.push({ id: `sub_${a}_${b}`, type: 'sub', a, b, answer: diff });
+        }
+      }
+    }
+  }
+
+  return { addPool, subPool, totalSize: addPool.length + subPool.length };
 }
 
-function shuffle(arr) {
-  return [...arr].sort(() => Math.random() - 0.5);
-}
+const POOLS_BY_LEVEL = {
+  1: buildEquationPools(1),
+  2: buildEquationPools(2),
+};
 
 function generateOptions(answer, maxLimit) {
   const choices = new Set([answer]);
-  const nearNumbers = shuffle([
+  const nearNumbers = shuffleArray([
+    answer - 3,
     answer - 2,
     answer - 1,
     answer + 1,
     answer + 2,
     answer + 3,
-    answer - 3,
   ]).filter((n) => n >= 1 && n <= maxLimit + 2 && n !== answer);
 
   for (const num of nearNumbers) {
@@ -47,49 +100,52 @@ function generateOptions(answer, maxLimit) {
     fallback++;
   }
 
-  return shuffle(Array.from(choices));
-}
-
-function createQuestion(level, type, theme) {
-  let a;
-  let b;
-  let answer;
-  const maxLimit = level === 1 ? 10 : 20;
-
-  if (type === 'add') {
-    if (level === 1) {
-      a = randInt(1, 6);
-      b = randInt(1, Math.min(5, 10 - a));
-    } else {
-      a = randInt(5, 12);
-      b = randInt(3, 20 - a);
-    }
-    answer = a + b;
-  } else {
-    if (level === 1) {
-      a = randInt(3, 10);
-      b = randInt(1, a - 1);
-    } else {
-      a = randInt(10, 18);
-      b = randInt(2, a - 2);
-    }
-    answer = a - b;
-  }
-
-  return {
-    type,
-    a,
-    b,
-    answer,
-    theme,
-    options: generateOptions(answer, maxLimit),
-  };
+  return shuffleArray(Array.from(choices));
 }
 
 function buildRound(level) {
-  const types = shuffle(['add', 'add', 'sub', 'sub', Math.random() > 0.5 ? 'add' : 'sub']);
-  const pickedThemes = shuffle(THEMES).slice(0, TOTAL_QUESTIONS);
-  return types.map((type, idx) => createQuestion(level, type, pickedThemes[idx]));
+  const deckKey = `hitung_lv${level}`;
+  const { addPool, subPool } = POOLS_BY_LEVEL[level];
+  const seenSet = new Set(getSeenIds(deckKey));
+  const maxLimit = level === 1 ? 10 : 20;
+
+  const unseenAdd = shuffleArray(addPool.filter((q) => !seenSet.has(q.id)));
+  const unseenSub = shuffleArray(subPool.filter((q) => !seenSet.has(q.id)));
+
+  // Seimbangkan penjumlahan dan pengurangan (3+2 atau 2+3) dari soal yang belum pernah dimainkan
+  const targetAdd = Math.random() > 0.5 ? 3 : 2;
+  const targetSub = TOTAL_QUESTIONS - targetAdd;
+
+  let picked = [
+    ...unseenAdd.slice(0, targetAdd),
+    ...unseenSub.slice(0, targetSub),
+  ];
+
+  // Jika salah satu jenis habis lebih dulu, isi dulu dari jenis lain yang masih baru
+  if (picked.length < TOTAL_QUESTIONS) {
+    const pickedIds = new Set(picked.map((q) => q.id));
+    const remainingUnseen = shuffleArray(
+      [...unseenAdd, ...unseenSub].filter((q) => !pickedIds.has(q.id))
+    );
+    picked = [...picked, ...remainingUnseen.slice(0, TOTAL_QUESTIONS - picked.length)];
+  }
+
+  // Jika seluruh soal baru sudah hampir habis, lengkapi dari sisa bank soal
+  if (picked.length < TOTAL_QUESTIONS) {
+    const pickedIds = new Set(picked.map((q) => q.id));
+    const fallbackPool = shuffleArray(
+      [...addPool, ...subPool].filter((q) => !pickedIds.has(q.id))
+    );
+    picked = [...picked, ...fallbackPool.slice(0, TOTAL_QUESTIONS - picked.length)];
+  }
+
+  const pickedThemes = shuffleArray(THEMES).slice(0, TOTAL_QUESTIONS);
+
+  return shuffleArray(picked).map((eq, idx) => ({
+    ...eq,
+    theme: pickedThemes[idx],
+    options: generateOptions(eq.answer, maxLimit),
+  }));
 }
 
 export default function HitungSeru({ onBack, onComplete }) {
@@ -100,6 +156,10 @@ export default function HitungSeru({ onBack, onComplete }) {
   const [wrongAnswer, setWrongAnswer] = useState(null);
   const [isAnswered, setIsAnswered] = useState(false);
   const [roundResult, setRoundResult] = useState(null);
+  const [seenCount, setSeenCount] = useState(0);
+
+  const deckKey = `hitung_lv${level}`;
+  const totalPoolSize = POOLS_BY_LEVEL[level].totalSize;
 
   const speakQuestion = useCallback((q) => {
     if (!q) return;
@@ -119,6 +179,7 @@ export default function HitungSeru({ onBack, onComplete }) {
       setWrongAnswer(null);
       setIsAnswered(false);
       setRoundResult(null);
+      setSeenCount(getSeenIds(`hitung_lv${selectedLevel}`).length);
       speakQuestion(nextQuestions[0]);
     },
     [speakQuestion]
@@ -150,6 +211,8 @@ export default function HitungSeru({ onBack, onComplete }) {
 
     if (num === currentQ.answer) {
       setIsAnswered(true);
+      const updatedSeen = markAsSeen(deckKey, currentQ.id, totalPoolSize);
+      setSeenCount(updatedSeen.length);
       playSfx('win');
       speak(`Benar sekali! Jawabannya ${currentQ.answer}!`);
     } else {
@@ -219,7 +282,11 @@ export default function HitungSeru({ onBack, onComplete }) {
 
   const totalVisualItems = currentQ.type === 'add' ? currentQ.a + currentQ.b : currentQ.a;
   const emojiSizeClass =
-    totalVisualItems > 12 ? 'text-3xl sm:text-4xl' : 'text-4xl sm:text-5xl';
+    totalVisualItems > 15
+      ? 'text-2xl sm:text-3xl'
+      : totalVisualItems > 11
+      ? 'text-3xl sm:text-4xl'
+      : 'text-4xl sm:text-5xl';
 
   return (
     <div className="max-w-2xl mx-auto">
@@ -262,6 +329,12 @@ export default function HitungSeru({ onBack, onComplete }) {
       </div>
 
       <div className="bg-white rounded-3xl shadow-xl p-5 sm:p-7 text-center border-4 border-sky-200">
+        <div className="flex justify-end mb-2">
+          <span className="text-xs font-bold bg-sky-50 text-sky-600 px-3 py-1 rounded-full border border-sky-200">
+            Soal selesai: {seenCount}/{totalPoolSize}
+          </span>
+        </div>
+
         <div className="flex flex-wrap items-center justify-center gap-3 mb-5">
           <button
             onClick={() => speakQuestion(currentQ)}

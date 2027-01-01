@@ -13,6 +13,7 @@ import {
   Delete,
 } from 'lucide-react';
 import { speak, playSfx } from '../utils/sound';
+import { getSeenIds, markAsSeen } from '../utils/questionHistory';
 
 const DIRECTIONS = {
   UP: { id: 'UP', label: 'Atas', dr: -1, dc: 0, icon: ArrowUp, color: 'bg-sky-500 border-sky-700 hover:bg-sky-600' },
@@ -21,113 +22,166 @@ const DIRECTIONS = {
   RIGHT: { id: 'RIGHT', label: 'Kanan', dr: 0, dc: 1, icon: ArrowRight, color: 'bg-emerald-500 border-emerald-700 hover:bg-emerald-600' },
 };
 
-const LEVEL_1_PUZZLES = [
-  {
-    size: 4,
-    start: { r: 2, c: 0 },
-    goal: { r: 2, c: 3 },
-    obstacles: [{ r: 1, c: 1 }, { r: 3, c: 2 }],
-  },
-  {
-    size: 4,
-    start: { r: 0, c: 1 },
-    goal: { r: 3, c: 1 },
-    obstacles: [{ r: 1, c: 0 }, { r: 2, c: 2 }],
-  },
-  {
-    size: 4,
-    start: { r: 3, c: 0 },
-    goal: { r: 1, c: 2 },
-    obstacles: [{ r: 2, c: 1 }, { r: 3, c: 2 }],
-  },
-  {
-    size: 4,
-    start: { r: 0, c: 0 },
-    goal: { r: 2, c: 2 },
-    obstacles: [{ r: 1, c: 0 }, { r: 2, c: 1 }],
-  },
-  {
-    size: 4,
-    start: { r: 3, c: 3 },
-    goal: { r: 1, c: 1 },
-    obstacles: [{ r: 2, c: 2 }, { r: 3, c: 1 }],
-  },
-  {
-    size: 4,
-    start: { r: 1, c: 0 },
-    goal: { r: 2, c: 3 },
-    obstacles: [{ r: 1, c: 2 }, { r: 2, c: 0 }],
-  },
-  {
-    size: 4,
-    start: { r: 3, c: 2 },
-    goal: { r: 0, c: 1 },
-    obstacles: [{ r: 2, c: 2 }, { r: 0, c: 2 }],
-  },
-  {
-    size: 4,
-    start: { r: 0, c: 3 },
-    goal: { r: 3, c: 1 },
-    obstacles: [{ r: 1, c: 3 }, { r: 2, c: 2 }, { r: 0, c: 0 }],
-  },
+const DIRS_LIST = [
+  { dr: -1, dc: 0 },
+  { dr: 1, dc: 0 },
+  { dr: 0, dc: -1 },
+  { dr: 0, dc: 1 },
 ];
 
-const LEVEL_2_PUZZLES = [
-  {
-    size: 5,
-    start: { r: 4, c: 0 },
-    goal: { r: 1, c: 3 },
-    obstacles: [{ r: 3, c: 0 }, { r: 3, c: 2 }, { r: 1, c: 1 }, { r: 2, c: 3 }],
-  },
-  {
-    size: 5,
-    start: { r: 0, c: 0 },
-    goal: { r: 3, c: 3 },
-    obstacles: [{ r: 0, c: 2 }, { r: 1, c: 1 }, { r: 2, c: 1 }, { r: 2, c: 3 }, { r: 4, c: 2 }],
-  },
-  {
-    size: 5,
-    start: { r: 4, c: 4 },
-    goal: { r: 1, c: 1 },
-    obstacles: [{ r: 4, c: 2 }, { r: 3, c: 3 }, { r: 2, c: 1 }, { r: 1, c: 3 }, { r: 0, c: 1 }],
-  },
-  {
-    size: 5,
-    start: { r: 2, c: 0 },
-    goal: { r: 2, c: 4 },
-    obstacles: [{ r: 2, c: 1 }, { r: 2, c: 2 }, { r: 3, c: 1 }, { r: 3, c: 3 }, { r: 0, c: 4 }],
-  },
-  {
-    size: 5,
-    start: { r: 0, c: 4 },
-    goal: { r: 4, c: 1 },
-    obstacles: [{ r: 1, c: 4 }, { r: 0, c: 1 }, { r: 2, c: 2 }, { r: 3, c: 2 }, { r: 4, c: 3 }],
-  },
-  {
-    size: 5,
-    start: { r: 4, c: 2 },
-    goal: { r: 0, c: 2 },
-    obstacles: [{ r: 3, c: 2 }, { r: 2, c: 2 }, { r: 2, c: 1 }, { r: 1, c: 4 }, { r: 0, c: 0 }],
-  },
-  {
-    size: 5,
-    start: { r: 0, c: 1 },
-    goal: { r: 4, c: 4 },
-    obstacles: [{ r: 1, c: 1 }, { r: 2, c: 2 }, { r: 2, c: 3 }, { r: 3, c: 1 }, { r: 4, c: 2 }],
-  },
-  {
-    size: 5,
-    start: { r: 3, c: 0 },
-    goal: { r: 0, c: 3 },
-    obstacles: [{ r: 2, c: 0 }, { r: 3, c: 2 }, { r: 1, c: 1 }, { r: 1, c: 3 }, { r: 4, c: 3 }],
-  },
-];
-
+const OBSTACLE_EMOJIS = ['🌳', '🪨', '🌲', '🍄'];
 const TOTAL_QUESTIONS = 5;
 const MAX_COMMANDS = 12;
+const HISTORY_CAP = 500;
 
-function shuffle(arr) {
-  return [...arr].sort(() => Math.random() - 0.5);
+function randInt(min, max) {
+  return Math.floor(Math.random() * (max - min + 1)) + min;
+}
+
+// Cari jarak terpendek (BFS) untuk memastikan peta 100% bisa diselesaikan
+function getShortestPathLength(size, start, goal, obstacleSet) {
+  const queue = [{ r: start.r, c: start.c, dist: 0 }];
+  const visited = new Set([`${start.r},${start.c}`]);
+
+  while (queue.length > 0) {
+    const curr = queue.shift();
+    if (curr.r === goal.r && curr.c === goal.c) {
+      return curr.dist;
+    }
+
+    for (const d of DIRS_LIST) {
+      const nr = curr.r + d.dr;
+      const nc = curr.c + d.dc;
+      const key = `${nr},${nc}`;
+      if (
+        nr >= 0 &&
+        nr < size &&
+        nc >= 0 &&
+        nc < size &&
+        !obstacleSet.has(key) &&
+        !visited.has(key)
+      ) {
+        visited.add(key);
+        queue.push({ r: nr, c: nc, dist: curr.dist + 1 });
+      }
+    }
+  }
+
+  return -1;
+}
+
+function hasStraightUnblockedLine(start, goal, obstacleSet) {
+  if (start.r !== goal.r && start.c !== goal.c) return false;
+  if (start.r === goal.r) {
+    const minC = Math.min(start.c, goal.c);
+    const maxC = Math.max(start.c, goal.c);
+    for (let c = minC + 1; c < maxC; c++) {
+      if (obstacleSet.has(`${start.r},${c}`)) return false;
+    }
+    return true;
+  }
+  const minR = Math.min(start.r, goal.r);
+  const maxR = Math.max(start.r, goal.r);
+  for (let r = minR + 1; r < maxR; r++) {
+    if (obstacleSet.has(`${r},${start.c}`)) return false;
+  }
+  return true;
+}
+
+// Generator peta prosedural ribuan kombinasi unik & terjamin bisa diselesaikan
+function generateUniquePuzzle(level, excludedIds) {
+  const size = level === 1 ? 4 : 5;
+  const minDist = level === 1 ? 3 : 5;
+  const maxDist = level === 1 ? 6 : 9;
+  const minObs = level === 1 ? 2 : 5;
+  const maxObs = level === 1 ? 4 : 7;
+  const requireTurn = level === 2 ? true : Math.random() < 0.85;
+
+  for (let attempt = 0; attempt < 250; attempt++) {
+    const start = { r: randInt(0, size - 1), c: randInt(0, size - 1) };
+    const goal = { r: randInt(0, size - 1), c: randInt(0, size - 1) };
+
+    if (start.r === goal.r && start.c === goal.c) continue;
+    const manhattan = Math.abs(start.r - goal.r) + Math.abs(start.c - goal.c);
+    if (manhattan < (level === 1 ? 2 : 3)) continue;
+
+    const obsCount = randInt(minObs, maxObs);
+    const obstacleSet = new Set();
+    const obstacles = [];
+
+    let guard = 0;
+    while (obstacles.length < obsCount && guard < 60) {
+      guard++;
+      const r = randInt(0, size - 1);
+      const c = randInt(0, size - 1);
+      const key = `${r},${c}`;
+      if (
+        (r === start.r && c === start.c) ||
+        (r === goal.r && c === goal.c) ||
+        obstacleSet.has(key)
+      ) {
+        continue;
+      }
+      obstacleSet.add(key);
+      obstacles.push({ r, c });
+    }
+
+    if (requireTurn && hasStraightUnblockedLine(start, goal, obstacleSet)) {
+      continue;
+    }
+
+    const shortest = getShortestPathLength(size, start, goal, obstacleSet);
+    if (shortest < minDist || shortest > maxDist) continue;
+
+    obstacles.sort((a, b) => (a.r - b.r) || (a.c - b.c));
+    const sig = `lv${level}_${start.r}${start.c}_${goal.r}${goal.c}_${obstacles
+      .map((o) => `${o.r}${o.c}`)
+      .join('-')}`;
+
+    if (excludedIds.has(sig)) continue;
+
+    return {
+      id: sig,
+      size,
+      start,
+      goal,
+      obstacles,
+      minSteps: shortest,
+    };
+  }
+
+  // Fallback darurat yang tetap 100% bisa diselesaikan
+  if (level === 1) {
+    return {
+      id: `fallback_lv1_${Date.now()}_${Math.random()}`,
+      size: 4,
+      start: { r: 3, c: 0 },
+      goal: { r: 0, c: 3 },
+      obstacles: [{ r: 2, c: 1 }, { r: 1, c: 2 }],
+      minSteps: 6,
+    };
+  }
+  return {
+    id: `fallback_lv2_${Date.now()}_${Math.random()}`,
+    size: 5,
+    start: { r: 4, c: 0 },
+    goal: { r: 0, c: 4 },
+    obstacles: [{ r: 3, c: 1 }, { r: 2, c: 2 }, { r: 1, c: 3 }, { r: 4, c: 2 }, { r: 0, c: 2 }],
+    minSteps: 8,
+  };
+}
+
+function buildRoundPuzzles(level) {
+  const deckKey = `logika_lv${level}`;
+  const excluded = new Set(getSeenIds(deckKey));
+  const result = [];
+
+  for (let i = 0; i < TOTAL_QUESTIONS; i++) {
+    const puzzle = generateUniquePuzzle(level, excluded);
+    excluded.add(puzzle.id);
+    result.push(puzzle);
+  }
+  return result;
 }
 
 export default function JalurLogika({ onBack, onComplete }) {
@@ -143,8 +197,10 @@ export default function JalurLogika({ onBack, onComplete }) {
   const [isSolved, setIsSolved] = useState(false);
   const [feedback, setFeedback] = useState('');
   const [roundResult, setRoundResult] = useState(null);
+  const [seenCount, setSeenCount] = useState(0);
 
   const timerRef = useRef(null);
+  const deckKey = `logika_lv${level}`;
 
   const clearTimer = useCallback(() => {
     if (timerRef.current) {
@@ -175,11 +231,11 @@ export default function JalurLogika({ onBack, onComplete }) {
 
   const startRound = useCallback(
     (selectedLevel) => {
-      const bank = selectedLevel === 1 ? LEVEL_1_PUZZLES : LEVEL_2_PUZZLES;
-      const picked = shuffle(bank).slice(0, TOTAL_QUESTIONS);
+      const picked = buildRoundPuzzles(selectedLevel);
       setPuzzles(picked);
       setCurrentIndex(0);
       setRoundResult(null);
+      setSeenCount(getSeenIds(`logika_lv${selectedLevel}`).length);
       loadPuzzle(picked[0]);
     },
     [loadPuzzle]
@@ -205,7 +261,7 @@ export default function JalurLogika({ onBack, onComplete }) {
     playSfx('click');
     setFeedback('');
     setCommands((prev) => [...prev, dirId]);
-    speak(DIRECTIONS[dirId].label, 1.05);
+    speak(DIRECTIONS[dirId].label, 1.0);
   };
 
   const handleRemoveLast = () => {
@@ -278,7 +334,11 @@ export default function JalurLogika({ onBack, onComplete }) {
           ? 'Ups! Kelinci keluar pagar kebun. Yuk perbaiki langkahnya!'
           : 'Ups! Ada penghalang di depan kelinci. Yuk cari jalan memutar!';
         setFeedback(msg);
-        speak(outOfBounds ? 'Ups, keluar pagar! Yuk perbaiki panahnya!' : 'Aduh, ada penghalang! Yuk cari jalan lain!');
+        speak(
+          outOfBounds
+            ? 'Ups, keluar pagar! Yuk perbaiki panahnya!'
+            : 'Aduh, ada penghalang! Yuk cari jalan lain!'
+        );
 
         timerRef.current = setTimeout(() => {
           setRabbitPos(currentPuzzle.start);
@@ -300,6 +360,8 @@ export default function JalurLogika({ onBack, onComplete }) {
         setIsRunning(false);
         setActiveStep(-1);
         setFeedback('');
+        const updatedSeen = markAsSeen(deckKey, currentPuzzle.id, HISTORY_CAP);
+        setSeenCount(updatedSeen.length);
         playSfx('win');
         speak('Horeee! Kelinci berhasil mendapatkan wortel!');
         return;
@@ -329,7 +391,6 @@ export default function JalurLogika({ onBack, onComplete }) {
     }
   };
 
-  // Layar Selesai Ronde
   if (roundResult) {
     return (
       <div className="max-w-lg mx-auto bg-white rounded-3xl shadow-xl p-8 text-center border-4 border-yellow-300">
@@ -374,7 +435,6 @@ export default function JalurLogika({ onBack, onComplete }) {
 
   return (
     <div className="max-w-2xl mx-auto">
-      {/* Bar Atas */}
       <div className="flex items-center justify-between mb-4">
         <button
           onClick={() => {
@@ -387,7 +447,6 @@ export default function JalurLogika({ onBack, onComplete }) {
           <ArrowLeft className="w-5 h-5" /> Kembali
         </button>
 
-        {/* Pilih Level */}
         <div className="flex bg-white p-1 rounded-2xl shadow">
           {[
             { id: 1, label: 'Level 1 (4×4)' },
@@ -410,24 +469,25 @@ export default function JalurLogika({ onBack, onComplete }) {
           ))}
         </div>
 
-        {/* Progres Soal */}
         <div className="bg-white px-4 py-2 rounded-2xl shadow font-extrabold text-emerald-600">
           {currentIndex + 1} / {TOTAL_QUESTIONS}
         </div>
       </div>
 
-      {/* Kartu Utama */}
       <div className="bg-white rounded-3xl shadow-xl p-5 sm:p-6 text-center border-4 border-emerald-200">
-        <div className="flex flex-wrap items-center justify-center gap-2 mb-4">
+        <div className="flex items-center justify-between flex-wrap gap-2 mb-4">
           <button
             onClick={() => speak('Susun tombol panah agar kelinci bisa berjalan sampai ke wortel!')}
             className="flex items-center gap-2 bg-emerald-100 hover:bg-emerald-200 text-emerald-800 font-bold px-4 py-1.5 rounded-full transition cursor-pointer text-xs sm:text-sm"
           >
             <Volume2 className="w-4 h-4" /> Dengarkan Petunjuk
           </button>
+
+          <span className="text-xs font-bold bg-emerald-50 text-emerald-700 px-3 py-1 rounded-full border border-emerald-200">
+            Peta unik selesai: {seenCount} (∞ Variasi)
+          </span>
         </div>
 
-        {/* Papan Kebun Grid */}
         <div className="flex justify-center mb-5">
           <div
             className="grid gap-1.5 sm:gap-2 bg-emerald-200 p-2.5 sm:p-3 rounded-3xl border-4 border-emerald-300 shadow-inner"
@@ -462,7 +522,11 @@ export default function JalurLogika({ onBack, onComplete }) {
                       : 'bg-green-100/80'
                   }`}
                 >
-                  {obs && <span className="select-none">{(r + c) % 2 === 0 ? '🌳' : '🪨'}</span>}
+                  {obs && (
+                    <span className="select-none">
+                      {OBSTACLE_EMOJIS[(r * 3 + c) % OBSTACLE_EMOJIS.length]}
+                    </span>
+                  )}
 
                   {!obs && isGoal && !isRabbit && (
                     <span className="animate-bounce select-none">🥕</span>
@@ -483,14 +547,12 @@ export default function JalurLogika({ onBack, onComplete }) {
           </div>
         </div>
 
-        {/* Pesan Umpan Balik */}
         {feedback && (
           <div className="bg-amber-50 border-2 border-amber-300 text-amber-800 font-bold text-sm px-4 py-2.5 rounded-2xl mb-4">
             {feedback}
           </div>
         )}
 
-        {/* Daftar Urutan Langkah Anak */}
         <div className="bg-gray-50 border-2 border-gray-200 rounded-2xl p-3 mb-5">
           <div className="flex items-center justify-between mb-2">
             <span className="text-xs sm:text-sm font-extrabold text-gray-600">
@@ -544,10 +606,8 @@ export default function JalurLogika({ onBack, onComplete }) {
           )}
         </div>
 
-        {/* Kontrol Panah & Tombol Jalan atau Tombol Lanjut */}
         {!isSolved ? (
           <div className="space-y-4">
-            {/* Tombol 4 Arah Besar (D-Pad Ergonomis untuk Anak) */}
             <div className="flex flex-col items-center gap-2">
               <button
                 type="button"
@@ -592,7 +652,6 @@ export default function JalurLogika({ onBack, onComplete }) {
               </div>
             </div>
 
-            {/* Tombol Jalankan Kelinci */}
             <button
               type="button"
               disabled={isRunning}

@@ -1,7 +1,14 @@
 import { useState, useEffect, useCallback } from 'react';
 import { Volume2, ArrowLeft, Star, RotateCcw, Sparkles } from 'lucide-react';
 import { speak, playSfx } from '../utils/sound';
+import {
+  shuffleArray,
+  pickUnseenItems,
+  markAsSeen,
+  getSeenIds,
+} from '../utils/questionHistory';
 
+// 60 Kata Level 1 (2 Suku Kata — 12 Ronde Penuh Tanpa Ulang)
 const WORDS_LEVEL_1 = [
   { word: 'APEL', syllables: ['A', 'PEL'], emoji: '🍎', distractors: ['BU', 'MA'] },
   { word: 'BOLA', syllables: ['BO', 'LA'], emoji: '⚽', distractors: ['KI', 'TU'] },
@@ -13,8 +20,59 @@ const WORDS_LEVEL_1 = [
   { word: 'BAJU', syllables: ['BA', 'JU'], emoji: '👕', distractors: ['RU', 'SI'] },
   { word: 'TOPI', syllables: ['TO', 'PI'], emoji: '🧢', distractors: ['LA', 'MU'] },
   { word: 'KUCING', syllables: ['KU', 'CING'], emoji: '🐱', distractors: ['BA', 'LON'] },
+  { word: 'SAPI', syllables: ['SA', 'PI'], emoji: '🐄', distractors: ['BO', 'LA'] },
+  { word: 'AYAM', syllables: ['A', 'YAM'], emoji: '🐔', distractors: ['KU', 'DA'] },
+  { word: 'BEBEK', syllables: ['BE', 'BEK'], emoji: '🦆', distractors: ['RO', 'TI'] },
+  { word: 'GAJAH', syllables: ['GA', 'JAH'], emoji: '🐘', distractors: ['MA', 'TA'] },
+  { word: 'SINGA', syllables: ['SI', 'NGA'], emoji: '🦁', distractors: ['BU', 'KU'] },
+  { word: 'RUSA', syllables: ['RU', 'SA'], emoji: '🦌', distractors: ['TO', 'PI'] },
+  { word: 'PANDA', syllables: ['PAN', 'DA'], emoji: '🐼', distractors: ['SU', 'MI'] },
+  { word: 'ZEBRA', syllables: ['ZEB', 'RA'], emoji: '🦓', distractors: ['KO', 'LI'] },
+  { word: 'KATAK', syllables: ['KA', 'TAK'], emoji: '🐸', distractors: ['BI', 'RU'] },
+  { word: 'ULAR', syllables: ['U', 'LAR'], emoji: '🐍', distractors: ['ME', 'JA'] },
+  { word: 'SEMUT', syllables: ['SE', 'MUT'], emoji: '🐜', distractors: ['PA', 'DI'] },
+  { word: 'LEBAH', syllables: ['LE', 'BAH'], emoji: '🐝', distractors: ['KU', 'CI'] },
+  { word: 'PAUS', syllables: ['PA', 'US'], emoji: '🐳', distractors: ['BO', 'LA'] },
+  { word: 'HIU', syllables: ['HI', 'U'], emoji: '🦈', distractors: ['SA', 'TU'] },
+  { word: 'MONYET', syllables: ['MO', 'NYET'], emoji: '🐒', distractors: ['KA', 'KI'] },
+  { word: 'DOMBA', syllables: ['DOM', 'BA'], emoji: '🐑', distractors: ['TI', 'GA'] },
+  { word: 'BURUNG', syllables: ['BU', 'RUNG'], emoji: '🐦', distractors: ['MA', 'NA'] },
+  { word: 'PISANG', syllables: ['PI', 'SANG'], emoji: '🍌', distractors: ['RO', 'DA'] },
+  { word: 'JERUK', syllables: ['JE', 'RUK'], emoji: '🍊', distractors: ['BA', 'TU'] },
+  { word: 'ANGGUR', syllables: ['ANG', 'GUR'], emoji: '🍇', distractors: ['SU', 'KA'] },
+  { word: 'MANGGA', syllables: ['MANG', 'GA'], emoji: '🥭', distractors: ['TE', 'LI'] },
+  { word: 'NANAS', syllables: ['NA', 'NAS'], emoji: '🍍', distractors: ['KO', 'PI'] },
+  { word: 'MELON', syllables: ['ME', 'LON'], emoji: '🍈', distractors: ['SA', 'PI'] },
+  { word: 'CERI', syllables: ['CE', 'RI'], emoji: '🍒', distractors: ['BU', 'KU'] },
+  { word: 'JAGUNG', syllables: ['JA', 'GUNG'], emoji: '🌽', distractors: ['TO', 'KO'] },
+  { word: 'WORTEL', syllables: ['WOR', 'TEL'], emoji: '🥕', distractors: ['BA', 'JU'] },
+  { word: 'TOMAT', syllables: ['TO', 'MAT'], emoji: '🍅', distractors: ['LA', 'GI'] },
+  { word: 'CABAI', syllables: ['CA', 'BAI'], emoji: '🌶️', distractors: ['RU', 'MA'] },
+  { word: 'JAMUR', syllables: ['JA', 'MUR'], emoji: '🍄', distractors: ['PI', 'TA'] },
+  { word: 'NASI', syllables: ['NA', 'SI'], emoji: '🍚', distractors: ['BO', 'LU'] },
+  { word: 'TELUR', syllables: ['TE', 'LUR'], emoji: '🥚', distractors: ['KA', 'YA'] },
+  { word: 'KEJU', syllables: ['KE', 'JU'], emoji: '🧀', distractors: ['MA', 'DU'] },
+  { word: 'MADU', syllables: ['MA', 'DU'], emoji: '🍯', distractors: ['SO', 'TO'] },
+  { word: 'DONAT', syllables: ['DO', 'NAT'], emoji: '🍩', distractors: ['RI', 'BU'] },
+  { word: 'KOPI', syllables: ['KO', 'PI'], emoji: '☕', distractors: ['LA', 'MA'] },
+  { word: 'MOBIL', syllables: ['MO', 'BIL'], emoji: '🚗', distractors: ['KA', 'PA'] },
+  { word: 'KAPAL', syllables: ['KA', 'PAL'], emoji: '⛵', distractors: ['TU', 'LI'] },
+  { word: 'ROKET', syllables: ['RO', 'KET'], emoji: '🚀', distractors: ['SI', 'PA'] },
+  { word: 'RUMAH', syllables: ['RU', 'MAH'], emoji: '🏠', distractors: ['BE', 'LA'] },
+  { word: 'KURSI', syllables: ['KUR', 'SI'], emoji: '🪑', distractors: ['ME', 'JA'] },
+  { word: 'PINTU', syllables: ['PIN', 'TU'], emoji: '🚪', distractors: ['BA', 'WA'] },
+  { word: 'LAMPU', syllables: ['LAM', 'PU'], emoji: '💡', distractors: ['KO', 'TA'] },
+  { word: 'KUNCI', syllables: ['KUN', 'CI'], emoji: '🔑', distractors: ['SA', 'PA'] },
+  { word: 'BUNGA', syllables: ['BU', 'NGA'], emoji: '🌸', distractors: ['DA', 'UN'] },
+  { word: 'BULAN', syllables: ['BU', 'LAN'], emoji: '🌙', distractors: ['A', 'WAN'] },
+  { word: 'BINTANG', syllables: ['BIN', 'TANG'], emoji: '⭐', distractors: ['RA', 'JA'] },
+  { word: 'AWAN', syllables: ['A', 'WAN'], emoji: '☁️', distractors: ['HU', 'JAN'] },
+  { word: 'PAYUNG', syllables: ['PA', 'YUNG'], emoji: '☂️', distractors: ['TO', 'PI'] },
+  { word: 'BALON', syllables: ['BA', 'LON'], emoji: '🎈', distractors: ['KU', 'DA'] },
+  { word: 'PENSIL', syllables: ['PEN', 'SIL'], emoji: '✏️', distractors: ['BU', 'KU'] },
 ];
 
+// 60 Kata Level 2 (3 Suku Kata — 12 Ronde Penuh Tanpa Ulang)
 const WORDS_LEVEL_2 = [
   { word: 'SEPATU', syllables: ['SE', 'PA', 'TU'], emoji: '👟', distractors: ['RI', 'KO'] },
   { word: 'KELINCI', syllables: ['KE', 'LIN', 'CI'], emoji: '🐰', distractors: ['BA', 'MO'] },
@@ -24,13 +82,61 @@ const WORDS_LEVEL_2 = [
   { word: 'KERETA', syllables: ['KE', 'RE', 'TA'], emoji: '🚂', distractors: ['SU', 'BI'] },
   { word: 'PELANGI', syllables: ['PE', 'LA', 'NGI'], emoji: '🌈', distractors: ['DU', 'KO'] },
   { word: 'GURITA', syllables: ['GU', 'RI', 'TA'], emoji: '🐙', distractors: ['PA', 'NE'] },
+  { word: 'SEMANGKA', syllables: ['SE', 'MANG', 'KA'], emoji: '🍉', distractors: ['BU', 'LO'] },
+  { word: 'ALPUKAT', syllables: ['AL', 'PU', 'KAT'], emoji: '🥑', distractors: ['ME', 'RI'] },
+  { word: 'KELAPA', syllables: ['KE', 'LA', 'PA'], emoji: '🥥', distractors: ['BU', 'TI'] },
+  { word: 'BROKOLI', syllables: ['BRO', 'KO', 'LI'], emoji: '🥦', distractors: ['SA', 'TU'] },
+  { word: 'MENTIMUN', syllables: ['MEN', 'TI', 'MUN'], emoji: '🥒', distractors: ['BA', 'RU'] },
+  { word: 'STROBERI', syllables: ['STRO', 'BE', 'RI'], emoji: '🍓', distractors: ['MA', 'NU'] },
+  { word: 'PAPRIKA', syllables: ['PA', 'PRI', 'KA'], emoji: '🫑', distractors: ['LO', 'MI'] },
+  { word: 'COKELAT', syllables: ['CO', 'KE', 'LAT'], emoji: '🍫', distractors: ['SI', 'PA'] },
+  { word: 'HAMBURGER', syllables: ['HAM', 'BUR', 'GER'], emoji: '🍔', distractors: ['TO', 'LA'] },
+  { word: 'SPAGETI', syllables: ['SPA', 'GE', 'TI'], emoji: '🍝', distractors: ['RU', 'KA'] },
+  { word: 'KEPITING', syllables: ['KE', 'PI', 'TING'], emoji: '🦀', distractors: ['MA', 'SO'] },
+  { word: 'HARIMAU', syllables: ['HA', 'RI', 'MAU'], emoji: '🐯', distractors: ['BO', 'TE'] },
+  { word: 'BERUANG', syllables: ['BE', 'RU', 'ANG'], emoji: '🐻', distractors: ['KA', 'LI'] },
+  { word: 'BUAYA', syllables: ['BU', 'A', 'YA'], emoji: '🐊', distractors: ['TE', 'NI'] },
+  { word: 'KOALA', syllables: ['KO', 'A', 'LA'], emoji: '🐨', distractors: ['MI', 'SU'] },
+  { word: 'KANGURU', syllables: ['KA', 'NGU', 'RU'], emoji: '🦘', distractors: ['PE', 'TI'] },
+  { word: 'GORILA', syllables: ['GO', 'RI', 'LA'], emoji: '🦍', distractors: ['BA', 'MU'] },
+  { word: 'MERPATI', syllables: ['MER', 'PA', 'TI'], emoji: '🕊️', distractors: ['SU', 'LO'] },
+  { word: 'BELALANG', syllables: ['BE', 'LA', 'LANG'], emoji: '🦗', distractors: ['KU', 'PI'] },
+  { word: 'FLAMINGO', syllables: ['FLA', 'MI', 'NGO'], emoji: '🦩', distractors: ['TA', 'RU'] },
+  { word: 'PERAHU', syllables: ['PE', 'RA', 'HU'], emoji: '🛶', distractors: ['KO', 'SI'] },
+  { word: 'AMBULANS', syllables: ['AM', 'BU', 'LANS'], emoji: '🚑', distractors: ['TE', 'KI'] },
+  { word: 'PARASUT', syllables: ['PA', 'RA', 'SUT'], emoji: '🪂', distractors: ['MO', 'LE'] },
+  { word: 'ISTANA', syllables: ['IS', 'TA', 'NA'], emoji: '🏰', distractors: ['BU', 'RO'] },
+  { word: 'SEKOLAH', syllables: ['SE', 'KO', 'LAH'], emoji: '🏫', distractors: ['MI', 'PA'] },
+  { word: 'MENARA', syllables: ['ME', 'NA', 'RA'], emoji: '🗼', distractors: ['KU', 'TI'] },
+  { word: 'BENDERA', syllables: ['BEN', 'DE', 'RA'], emoji: '🚩', distractors: ['SU', 'PA'] },
+  { word: 'KAMERA', syllables: ['KA', 'ME', 'RA'], emoji: '📷', distractors: ['TO', 'LI'] },
+  { word: 'TELEPON', syllables: ['TE', 'LE', 'PON'], emoji: '☎️', distractors: ['BA', 'SU'] },
+  { word: 'KOMPUTER', syllables: ['KOM', 'PU', 'TER'], emoji: '💻', distractors: ['MA', 'NI'] },
+  { word: 'RADIO', syllables: ['RA', 'DI', 'O'], emoji: '📻', distractors: ['KE', 'TU'] },
+  { word: 'BATERAI', syllables: ['BA', 'TE', 'RAI'], emoji: '🔋', distractors: ['LO', 'MI'] },
+  { word: 'MAHKOTA', syllables: ['MAH', 'KO', 'TA'], emoji: '👑', distractors: ['RU', 'SI'] },
+  { word: 'CELANA', syllables: ['CE', 'LA', 'NA'], emoji: '👖', distractors: ['PO', 'KU'] },
+  { word: 'KEMEJA', syllables: ['KE', 'ME', 'JA'], emoji: '👔', distractors: ['SA', 'TU'] },
+  { word: 'PIALA', syllables: ['PI', 'A', 'LA'], emoji: '🏆', distractors: ['BO', 'RE'] },
+  { word: 'MEDALI', syllables: ['ME', 'DA', 'LI'], emoji: '🏅', distractors: ['KU', 'PA'] },
+  { word: 'BIOLA', syllables: ['BI', 'O', 'LA'], emoji: '🎻', distractors: ['TE', 'NU'] },
+  { word: 'PIANO', syllables: ['PI', 'A', 'NO'], emoji: '🎹', distractors: ['SA', 'RE'] },
+  { word: 'TEROMPET', syllables: ['TE', 'ROM', 'PET'], emoji: '🎺', distractors: ['KA', 'LU'] },
+  { word: 'PERMATA', syllables: ['PER', 'MA', 'TA'], emoji: '💎', distractors: ['BU', 'NI'] },
+  { word: 'BONEKA', syllables: ['BO', 'NE', 'KA'], emoji: '🧸', distractors: ['LI', 'SU'] },
+  { word: 'JENDELA', syllables: ['JEN', 'DE', 'LA'], emoji: '🪟', distractors: ['KO', 'PA'] },
+  { word: 'KERANJANG', syllables: ['KE', 'RAN', 'JANG'], emoji: '🧺', distractors: ['MI', 'TU'] },
+  { word: 'PENGGARIS', syllables: ['PENG', 'GA', 'RIS'], emoji: '📏', distractors: ['BA', 'LO'] },
+  { word: 'KALENDER', syllables: ['KA', 'LEN', 'DER'], emoji: '📅', distractors: ['SU', 'PI'] },
+  { word: 'TELESKOP', syllables: ['TE', 'LES', 'KOP'], emoji: '🔭', distractors: ['MA', 'RI'] },
+  { word: 'POLISI', syllables: ['PO', 'LI', 'SI'], emoji: '👮', distractors: ['BA', 'TA'] },
+  { word: 'PETANI', syllables: ['PE', 'TA', 'NI'], emoji: '🧑‍🌾', distractors: ['KO', 'MU'] },
+  { word: 'PELUKIS', syllables: ['PE', 'LU', 'KIS'], emoji: '🧑‍🎨', distractors: ['RA', 'TO'] },
+  { word: 'ASTRONOT', syllables: ['AS', 'TRO', 'NOT'], emoji: '🧑‍🚀', distractors: ['MI', 'KA'] },
+  { word: 'PENYANYI', syllables: ['PE', 'NYA', 'NYI'], emoji: '🧑‍🎤', distractors: ['BO', 'LA'] },
 ];
 
 const TOTAL_QUESTIONS = 5;
-
-function shuffle(arr) {
-  return [...arr].sort(() => Math.random() - 0.5);
-}
 
 export default function BacaSukuKata({ onBack, onComplete }) {
   const [level, setLevel] = useState(1);
@@ -41,6 +147,10 @@ export default function BacaSukuKata({ onBack, onComplete }) {
   const [wrongId, setWrongId] = useState(null);
   const [isWordComplete, setIsWordComplete] = useState(false);
   const [roundResult, setRoundResult] = useState(null);
+  const [seenCount, setSeenCount] = useState(0);
+
+  const deckKey = `baca_lv${level}`;
+  const currentBank = level === 1 ? WORDS_LEVEL_1 : WORDS_LEVEL_2;
 
   const setupQuestion = useCallback((item) => {
     setFilledSlots([]);
@@ -52,17 +162,19 @@ export default function BacaSukuKata({ onBack, onComplete }) {
       text,
       used: false,
     }));
-    setOptions(shuffle(allChoices));
+    setOptions(shuffleArray(allChoices));
     speak(`Ayo susun kata, ${item.word.toLowerCase()}`);
   }, []);
 
   const startRound = useCallback(
     (selectedLevel) => {
       const bank = selectedLevel === 1 ? WORDS_LEVEL_1 : WORDS_LEVEL_2;
-      const picked = shuffle(bank).slice(0, TOTAL_QUESTIONS);
+      const key = `baca_lv${selectedLevel}`;
+      const picked = pickUnseenItems(key, bank, TOTAL_QUESTIONS, (item) => item.word);
       setQuestions(picked);
       setCurrentIndex(0);
       setRoundResult(null);
+      setSeenCount(getSeenIds(key).length);
       setupQuestion(picked[0]);
     },
     [setupQuestion]
@@ -90,10 +202,12 @@ export default function BacaSukuKata({ onBack, onComplete }) {
 
       if (nextFilled.length === currentItem.syllables.length) {
         setIsWordComplete(true);
+        const updatedSeen = markAsSeen(deckKey, currentItem.word, currentBank.length);
+        setSeenCount(updatedSeen.length);
         playSfx('win');
         speak(`Hebat! ${currentItem.word.toLowerCase()}!`);
       } else {
-        speak(opt.text.toLowerCase(), 0.9);
+        speak(opt.text.toLowerCase(), 0.96);
       }
     } else {
       playSfx('wrong');
@@ -195,6 +309,12 @@ export default function BacaSukuKata({ onBack, onComplete }) {
       </div>
 
       <div className="bg-white rounded-3xl shadow-xl p-6 sm:p-8 text-center border-4 border-pink-200">
+        <div className="flex justify-end mb-2">
+          <span className="text-xs font-bold bg-pink-50 text-pink-600 px-3 py-1 rounded-full border border-pink-200">
+            Kata selesai: {seenCount}/{currentBank.length}
+          </span>
+        </div>
+
         <div className="flex flex-col items-center mb-6">
           <button
             onClick={() => speak(currentItem.word.toLowerCase())}
