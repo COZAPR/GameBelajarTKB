@@ -31,7 +31,6 @@ def extract_baca_data():
             for s in re.findall(r"'([^']+)'", m.group(1)):
                 syllables.add(s.lower())
 
-    # Cadangan jika file tidak terbaca
     if not words:
         words.update([
             "apel", "bola", "buku", "roti", "susu", "kuda", "ikan", "baju", "topi", "kucing",
@@ -41,10 +40,21 @@ def extract_baca_data():
     return words, syllables
 
 
+def extract_sticker_names():
+    """Baca langsung semua 40 nama stiker dari src/utils/storage.js."""
+    names = set()
+    storage_path = Path("src/utils/storage.js")
+    if storage_path.exists():
+        content = storage_path.read_text(encoding="utf-8")
+        for m in re.finditer(r"name:\s*'([^']+)'", content):
+            names.add(m.group(1))
+    return names
+
+
 def build_phrase_list():
     phrases = set()
 
-    # 1. Menu Utama, Maskot, Profil, Stiker, Tes Suara
+    # 1. Menu Utama, Maskot, Profil, 40 Stiker, Tes Suara
     phrases.update([
         "Halo teman pintar! Ayo kita bermain sambil belajar hari ini!",
         "Wah, kamu rajin sekali! Mau main permainan yang mana nih?",
@@ -54,12 +64,10 @@ def build_phrase_list():
         "Selamat datang kembali! Ayo kita bermain lagi!",
         "Halo teman baru! Selamat bermain sambil belajar!",
         "Halo! Ini adalah suara pemandu Petualangan Belajar TK B. Ayo kita main sambil belajar!",
-        "Dino Cerdas", "Roket Hebat", "Kucing Pintar", "Pelangi Ceria",
-        "Unicorn Ajaib", "Robot Jenius", "Juara Bintang", "Raja Belajar",
-        "Kelinci Cepat", "Astronot Cilik", "Kupu Cantik", "Paus Ramah",
     ])
+    phrases.update(extract_sticker_names())
 
-    # 2. Modul 1: Baca Suku Kata (otomatis baca semua 120 kata & suku katanya)
+    # 2. Modul 1: Baca Suku Kata
     words, syllables = extract_baca_data()
     for w in words:
         phrases.add(w)
@@ -73,7 +81,7 @@ def build_phrase_list():
         "Yeeey! Kamu pintar sekali! Kamu dapat bintang dan stiker baru!",
     ])
 
-    # 3. Modul 2: Hitung Seru (24 tema gambar)
+    # 3. Modul 2: Hitung Seru
     hitung_themes = [
         "apel", "pisang", "stroberi", "jeruk", "anggur", "semangka", "nanas", "ceri",
         "kucing", "kelinci", "bebek", "katak", "ikan", "kupu-kupu", "lebah",
@@ -94,7 +102,7 @@ def build_phrase_list():
         "Yeeey! Hebat sekali! Kamu jago berhitung dan dapat bintang serta stiker baru!",
     ])
 
-    # 4. Modul 3: Tebak Pola (8 kategori x 8 benda = 64 benda)
+    # 4. Modul 3: Tebak Pola
     pola_groups = {
         "buah": ["apel", "pisang", "anggur", "stroberi", "semangka", "jeruk", "nanas", "ceri"],
         "hewan": ["kucing", "kelinci", "gajah", "bebek", "kupu-kupu", "ikan", "singa", "katak"],
@@ -140,7 +148,7 @@ def build_phrase_list():
         "Yeeey! Hebat sekali! Kamu jago mencari jalan dan dapat bintang serta stiker baru!",
     ])
 
-    # 6. Modul 5: Tangkap Balon (Huruf Besar, Huruf Kecil, Angka 1–30, & 20 Suku Kata)
+    # 6. Modul 5: Tangkap Balon
     balon_syllables = [
         "ba", "bi", "bu", "be", "bo", "ca", "da", "ka", "la", "ma",
         "na", "pa", "ra", "sa", "ta", "mi", "ku", "ro", "to", "su",
@@ -163,7 +171,21 @@ def build_phrase_list():
         "Yeeey! Mata kamu jeli sekali! Kamu dapat bintang dan stiker baru!",
     ])
 
-    # Deduplikasi berdasarkan key yang sudah dinormalisasi
+    # 7. Modul 6: Latihan Menulis (Tracing A-Z, a-z, 1-20)
+    tulis_targets = (
+        [f"huruf {chr(c)}" for c in range(ord("A"), ord("Z") + 1)]
+        + [f"huruf kecil {chr(c)}" for c in range(ord("A"), ord("Z") + 1)]
+        + [f"angka {n}" for n in range(1, 21)]
+    )
+    for t in tulis_targets:
+        phrases.add(f"Ayo tulis {t}!")
+        phrases.add(f"Bagus sekali! Itu {t}!")
+
+    phrases.update([
+        "Ayo coba tulis lagi ya!",
+        "Yeeey! Tulisanmu rapi dan hebat sekali! Kamu dapat bintang dan stiker baru!",
+    ])
+
     unique = {}
     for p in sorted(phrases):
         k = normalize_text(p)

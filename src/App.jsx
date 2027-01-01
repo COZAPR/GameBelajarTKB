@@ -15,10 +15,15 @@ import {
   Play,
   CheckCircle2,
   Mic,
+  Shuffle,
+  Palette,
 } from 'lucide-react';
 import {
+  BGM_TRACKS,
   getAudioSettings,
   updateAudioSettings,
+  selectBgmTrack,
+  enableAutoRandomBgm,
   subscribeAudioSettings,
   ensureBgmStarted,
   initVoiceManifest,
@@ -36,12 +41,15 @@ import {
   loginOrCreateProfile,
   subscribeProgress,
   addReward,
+  saveStickerBoard,
 } from './utils/storage';
+import PapanStiker from './components/PapanStiker';
 import BacaSukuKata from './games/BacaSukuKata';
 import HitungSeru from './games/HitungSeru';
 import TebakPola from './games/TebakPola';
 import JalurLogika from './games/JalurLogika';
 import TangkapBalon from './games/TangkapBalon';
+import LatihanMenulis from './games/LatihanMenulis';
 
 const GAME_MODULES = [
   {
@@ -83,10 +91,19 @@ const GAME_MODULES = [
   {
     id: 'motorik',
     title: 'Tangkap Balon',
-    desc: 'Cari huruf & angka melayang',
+    desc: 'Cari huruf, angka & suku kata',
     emoji: '🎈',
     badge: 'Motorik',
     color: 'from-violet-400 via-purple-400 to-purple-500 border-purple-700',
+    ready: true,
+  },
+  {
+    id: 'tulis',
+    title: 'Latihan Menulis',
+    desc: 'Tebalkan huruf A–Z & angka 1–20',
+    emoji: '✏️',
+    badge: 'Menulis',
+    color: 'from-teal-400 via-cyan-400 to-cyan-500 border-cyan-700',
     ready: true,
   },
 ];
@@ -141,12 +158,10 @@ export default function App() {
   const [showAudioModal, setShowAudioModal] = useState(false);
   const [showConfetti, setShowConfetti] = useState(false);
 
-  // Interaksi Maskot
   const [mascotMessage, setMascotMessage] = useState(MASCOT_CHEERS[0]);
   const [mascotJumping, setMascotJumping] = useState(false);
   const [mascotSparkles, setMascotSparkles] = useState([]);
 
-  // Form Profil
   const [inputName, setInputName] = useState('');
   const [inputPin, setInputPin] = useState('');
   const [selectedAvatar, setSelectedAvatar] = useState(AVATAR_OPTIONS[0]);
@@ -154,7 +169,6 @@ export default function App() {
   const [profileError, setProfileError] = useState('');
   const [profileInfo, setProfileInfo] = useState('');
 
-  // Muat manifest suara manusiawi (jika ada) & daftarkan listener pengaturan audio
   useEffect(() => {
     initVoiceManifest();
     const unsub = subscribeAudioSettings((next) => setAudioSettings(next));
@@ -165,7 +179,6 @@ export default function App() {
       window.speechSynthesis.onvoiceschanged = refreshVoices;
     }
 
-    // Nyalakan musik latar otomatis pada interaksi pertama di HP/iPad/PC
     const unlockAudio = () => {
       ensureBgmStarted();
     };
@@ -179,7 +192,6 @@ export default function App() {
     };
   }, []);
 
-  // Sinkronisasi Firebase real-time
   useEffect(() => {
     if (!activeProfile?.id) {
       setProgress(loadCachedProgress('guest'));
@@ -225,6 +237,11 @@ export default function App() {
     setProgress(result.progress);
     triggerConfetti();
     return result;
+  };
+
+  const handleSaveBoard = (nextBoard) => {
+    const updated = saveStickerBoard(activeProfile, progress, nextBoard);
+    setProgress(updated);
   };
 
   const handleProfileSubmit = async (e) => {
@@ -284,9 +301,12 @@ export default function App() {
       ? 100
       : Math.min(100, Math.round(((progress.stars - rank.prev) / (rank.next - rank.prev)) * 100));
 
+  const currentTrackObj =
+    BGM_TRACKS.find((t) => t.id === audioSettings.activeBgmTrack) || BGM_TRACKS[0];
+
   return (
     <div className="relative min-h-screen bg-gradient-to-b from-sky-200 via-indigo-50 to-amber-100 p-3 sm:p-6 flex flex-col overflow-hidden">
-      {/* Latar Langit Interaktif (Awan, Bintang, Pelangi) */}
+      {/* Latar Langit Interaktif */}
       <div className="fixed inset-0 pointer-events-none overflow-hidden z-0">
         <div className="absolute top-12 left-[6%] text-6xl sm:text-7xl opacity-55 animate-cloud-drift">
           ☁️
@@ -318,7 +338,7 @@ export default function App() {
         </div>
       </div>
 
-      {/* Hujan Konfeti Saat Menang */}
+      {/* Hujan Konfeti */}
       {showConfetti && (
         <div className="fixed inset-0 pointer-events-none z-50 overflow-hidden">
           {CONFETTI_PIECES.map((c) => (
@@ -361,7 +381,6 @@ export default function App() {
         </div>
 
         <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap">
-          {/* Tombol Profil */}
           <button
             onClick={() => {
               ensureBgmStarted();
@@ -391,13 +410,11 @@ export default function App() {
             )}
           </button>
 
-          {/* Bintang */}
           <div className="flex items-center gap-1 bg-yellow-100 px-3 py-2 rounded-2xl border-2 border-yellow-300 shadow-sm">
             <Star className="w-5 h-5 text-yellow-500 fill-yellow-400" />
             <span className="font-black text-yellow-800">{progress.stars}</span>
           </div>
 
-          {/* Buku Stiker */}
           <button
             onClick={() => {
               ensureBgmStarted();
@@ -405,13 +422,15 @@ export default function App() {
               setShowStickers(true);
             }}
             className="flex items-center gap-1 bg-purple-100 hover:bg-purple-200 px-3 py-2 rounded-2xl border-2 border-purple-300 text-purple-800 font-bold cursor-pointer active:scale-95 transition"
+            title="Buku & Papan Tempel Stiker"
           >
             <Award className="w-5 h-5 text-purple-600" />
             <span className="hidden sm:inline">Stiker</span>
-            <span>({progress.stickers.length})</span>
+            <span>
+              ({progress.stickers.length}/{ALL_STICKERS.length})
+            </span>
           </button>
 
-          {/* Tombol Cepat Musik ON/OFF */}
           <button
             onClick={() => {
               const nextBgm = !audioSettings.bgmEnabled;
@@ -428,7 +447,6 @@ export default function App() {
             <Music className="w-5 h-5" />
           </button>
 
-          {/* Tombol Menu Pengaturan Suara & Musik */}
           <button
             onClick={() => {
               ensureBgmStarted();
@@ -436,7 +454,7 @@ export default function App() {
               setShowAudioModal(true);
             }}
             className="flex items-center gap-1.5 bg-sky-100 hover:bg-sky-200 px-3 py-2 rounded-2xl border-2 border-sky-300 text-sky-800 font-bold text-sm cursor-pointer active:scale-95 transition"
-            title="Pengaturan Volume Suara & Musik"
+            title="Pengaturan Suara & Pilih Lagu"
           >
             <SlidersHorizontal className="w-4 h-4" />
             <span className="hidden sm:inline">Suara</span>
@@ -471,11 +489,15 @@ export default function App() {
             onBack={() => setActiveGame(null)}
             onComplete={handleGameComplete}
           />
+        ) : activeGame === 'tulis' ? (
+          <LatihanMenulis
+            onBack={() => setActiveGame(null)}
+            onComplete={handleGameComplete}
+          />
         ) : (
           <div className="space-y-6">
-            {/* Banner Maskot Interaktif + Pangkat Anak */}
+            {/* Banner Maskot Interaktif + Papan Stiker */}
             <div className="bg-white/90 backdrop-blur rounded-3xl p-4 sm:p-5 shadow-lg border-4 border-sky-200 flex flex-col sm:flex-row items-center gap-4">
-              {/* Karakter Maskot Bisa Diketuk */}
               <button
                 type="button"
                 onClick={handleMascotTap}
@@ -493,7 +515,6 @@ export default function App() {
                   KETUK AKU!
                 </span>
 
-                {/* Percikan Bintang saat Diketuk */}
                 {mascotSparkles.map((id) => (
                   <span
                     key={id}
@@ -504,7 +525,6 @@ export default function App() {
                 ))}
               </button>
 
-              {/* Balon Bicara & Progres Level */}
               <div className="flex-1 text-center sm:text-left w-full">
                 <div className="flex flex-wrap items-center justify-center sm:justify-between gap-2 mb-1.5">
                   <h2 className="text-2xl sm:text-3xl font-black text-indigo-800">
@@ -519,24 +539,37 @@ export default function App() {
                   “{mascotMessage}”
                 </div>
 
-                {/* Progress Bar Menuju Pangkat Berikutnya */}
-                <div className="flex items-center gap-3">
-                  <div className="flex-1 h-4 bg-gray-100 rounded-full overflow-hidden border border-gray-200 p-0.5">
-                    <div
-                      className="h-full rounded-full bg-gradient-to-r from-yellow-400 via-amber-400 to-orange-500 transition-all duration-500"
-                      style={{ width: `${Math.max(8, rankPercent)}%` }}
-                    />
+                <div className="flex flex-wrap items-center gap-3">
+                  <div className="flex-1 min-w-[160px] flex items-center gap-2">
+                    <div className="flex-1 h-4 bg-gray-100 rounded-full overflow-hidden border border-gray-200 p-0.5">
+                      <div
+                        className="h-full rounded-full bg-gradient-to-r from-yellow-400 via-amber-400 to-orange-500 transition-all duration-500"
+                        style={{ width: `${Math.max(8, rankPercent)}%` }}
+                      />
+                    </div>
+                    <span className="text-xs font-black text-amber-700 shrink-0">
+                      {rank.next === rank.prev
+                        ? 'Level Maksimal! 👑'
+                        : `${progress.stars}/${rank.next} ⭐`}
+                    </span>
                   </div>
-                  <span className="text-xs font-black text-amber-700 shrink-0">
-                    {rank.next === rank.prev
-                      ? 'Level Maksimal! 👑'
-                      : `${progress.stars}/${rank.next} ⭐`}
-                  </span>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      ensureBgmStarted();
+                      playSfx('click');
+                      setShowStickers(true);
+                    }}
+                    className="inline-flex items-center gap-1.5 bg-gradient-to-r from-purple-500 to-pink-500 hover:from-purple-600 hover:to-pink-600 text-white text-xs font-black px-3.5 py-2 rounded-2xl shadow active:scale-95 transition cursor-pointer"
+                  >
+                    <Palette className="w-4 h-4" /> Hias Papan Stiker
+                  </button>
                 </div>
               </div>
             </div>
 
-            {/* Grid 5 Permainan Interaktif */}
+            {/* Grid 6 Permainan (Simetris 2x3 di layar lebar) */}
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-5">
               {GAME_MODULES.map((mod, idx) => (
                 <button
@@ -544,7 +577,6 @@ export default function App() {
                   onClick={() => handleOpenGame(mod)}
                   className={`group relative text-left p-6 rounded-3xl bg-gradient-to-br ${mod.color} text-white shadow-xl border-b-[6px] transition-all duration-200 cursor-pointer hover:-translate-y-1.5 hover:shadow-2xl active:translate-y-1 active:border-b-2 overflow-hidden`}
                 >
-                  {/* Lingkaran Dekoratif di Kartu */}
                   <div className="absolute -right-6 -top-6 w-28 h-28 rounded-full bg-white/15 pointer-events-none group-hover:scale-125 transition-transform duration-300" />
 
                   <div className="flex items-start justify-between mb-3 relative z-10">
@@ -576,15 +608,14 @@ export default function App() {
         )}
       </main>
 
-      {/* Footer */}
       <footer className="relative z-10 text-center text-xs text-indigo-700/70 mt-8 font-bold">
         Petualangan Belajar TK B • Created by HRD
       </footer>
 
-      {/* Modal Pengaturan Suara & Musik */}
+      {/* Modal Pengaturan Suara & 3 Pilihan Musik Latar */}
       {showAudioModal && (
         <div className="fixed inset-0 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4 z-50">
-          <div className="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl border-4 border-sky-300">
+          <div className="bg-white rounded-3xl max-w-md w-full max-h-[90vh] overflow-y-auto p-6 shadow-2xl border-4 border-sky-300">
             <div className="flex items-center justify-between mb-4">
               <h3 className="text-2xl font-black text-sky-700 flex items-center gap-2">
                 <SlidersHorizontal className="w-6 h-6" /> Pengaturan Suara
@@ -598,12 +629,22 @@ export default function App() {
             </div>
 
             <div className="space-y-4">
-              {/* Pengaturan Musik Latar */}
+              {/* Pengaturan Musik Latar + 3 Mood + Acak Otomatis */}
               <div className="bg-emerald-50 border-2 border-emerald-200 rounded-2xl p-4 space-y-3">
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-2">
                     <Music className="w-5 h-5 text-emerald-600" />
-                    <span className="font-black text-emerald-900">Musik Latar</span>
+                    <div>
+                      <span className="font-black text-emerald-900 block leading-tight">
+                        Musik Latar
+                      </span>
+                      {audioSettings.bgmEnabled && (
+                        <span className="text-[11px] font-bold text-emerald-600">
+                          Diputar: {currentTrackObj.emoji} {currentTrackObj.name}
+                          {audioSettings.bgmMode === 'auto' ? ' (Acak)' : ''}
+                        </span>
+                      )}
+                    </div>
                   </div>
                   <button
                     type="button"
@@ -637,6 +678,72 @@ export default function App() {
                     }
                     className="w-full accent-emerald-500 cursor-pointer disabled:opacity-40"
                   />
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    playSfx('click');
+                    enableAutoRandomBgm();
+                  }}
+                  className={`w-full py-2.5 px-3 rounded-xl font-black text-xs flex items-center justify-center gap-2 border-2 transition cursor-pointer ${
+                    audioSettings.bgmEnabled && audioSettings.bgmMode === 'auto'
+                      ? 'bg-emerald-500 border-emerald-600 text-white shadow'
+                      : 'bg-white border-emerald-200 text-emerald-800 hover:bg-emerald-100'
+                  }`}
+                >
+                  <Shuffle className="w-4 h-4" />
+                  Acak Otomatis (Berganti Tiap Beberapa Saat)
+                </button>
+
+                <div>
+                  <p className="text-[11px] font-extrabold text-emerald-800 mb-1.5">
+                    Atau Pilih Lagu Sesuai Mood:
+                  </p>
+                  <div className="grid grid-cols-3 gap-2">
+                    {BGM_TRACKS.map((track) => {
+                      const isManualSelected =
+                        audioSettings.bgmEnabled &&
+                        audioSettings.bgmMode === 'manual' &&
+                        audioSettings.bgmTrack === track.id;
+                      const isAutoPlayingThis =
+                        audioSettings.bgmEnabled &&
+                        audioSettings.bgmMode === 'auto' &&
+                        audioSettings.activeBgmTrack === track.id;
+
+                      return (
+                        <button
+                          key={track.id}
+                          type="button"
+                          onClick={() => {
+                            playSfx('click');
+                            selectBgmTrack(track.id);
+                          }}
+                          className={`p-2.5 rounded-2xl border-2 text-center transition cursor-pointer active:scale-95 ${
+                            isManualSelected
+                              ? 'bg-emerald-600 border-emerald-700 text-white shadow-md'
+                              : isAutoPlayingThis
+                              ? 'bg-emerald-100 border-emerald-400 text-emerald-900'
+                              : 'bg-white border-emerald-200 text-emerald-900 hover:bg-emerald-100'
+                          }`}
+                        >
+                          <div className="text-2xl leading-none mb-1">{track.emoji}</div>
+                          <div className="text-xs font-black leading-tight">{track.name}</div>
+                          <div
+                            className={`text-[10px] font-semibold mt-0.5 leading-tight ${
+                              isManualSelected ? 'text-emerald-100' : 'text-emerald-600'
+                            }`}
+                          >
+                            {isManualSelected
+                              ? 'Dipilih'
+                              : isAutoPlayingThis
+                              ? 'Diputar...'
+                              : track.desc.split(' ')[0]}
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
               </div>
 
@@ -685,7 +792,6 @@ export default function App() {
                   />
                 </div>
 
-                {/* Status Suara Manusiawi vs Browser */}
                 {audioSettings.naturalVoiceReady ? (
                   <div className="flex items-center gap-2 bg-white border border-emerald-200 text-emerald-700 text-xs font-bold px-3 py-2 rounded-xl">
                     <CheckCircle2 className="w-4 h-4 shrink-0" />
@@ -714,9 +820,6 @@ export default function App() {
                         </select>
                       </div>
                     )}
-                    <p className="text-[11px] text-sky-700 font-semibold">
-                      💡 Jalankan <strong>generate_voices.py</strong> untuk mengaktifkan suara pemandu yang jauh lebih luwes & manusiawi!
-                    </p>
                   </div>
                 )}
 
@@ -760,48 +863,14 @@ export default function App() {
         </div>
       )}
 
-      {/* Modal Buku Stiker */}
+      {/* Modal Dunia Stiker (40 Stiker + Papan Tempel Interaktif) */}
       {showStickers && (
-        <div className="fixed inset-0 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4 z-50">
-          <div className="bg-white rounded-3xl max-w-lg w-full p-6 shadow-2xl border-4 border-purple-300">
-            <div className="flex items-center justify-between mb-4">
-              <h3 className="text-2xl font-black text-purple-700">🏆 Buku Stikerku</h3>
-              <button
-                onClick={() => setShowStickers(false)}
-                className="p-2 rounded-full bg-gray-100 hover:bg-gray-200 cursor-pointer"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-            <div className="grid grid-cols-3 sm:grid-cols-4 gap-3">
-              {ALL_STICKERS.map((sticker) => {
-                const unlocked = progress.stickers.includes(sticker.id);
-                return (
-                  <button
-                    key={sticker.id}
-                    type="button"
-                    onClick={() => {
-                      if (unlocked) {
-                        playSfx('mascot');
-                        speak(sticker.name);
-                      }
-                    }}
-                    className={`p-3 rounded-2xl text-center border-2 transition ${
-                      unlocked
-                        ? 'bg-purple-50 border-purple-300 hover:scale-105 active:scale-95 cursor-pointer'
-                        : 'bg-gray-100 border-gray-200 opacity-50 cursor-default'
-                    }`}
-                  >
-                    <div className="text-4xl mb-1">{unlocked ? sticker.emoji : '❓'}</div>
-                    <p className="text-xs font-bold text-gray-700 truncate">
-                      {unlocked ? sticker.name : 'Terkunci'}
-                    </p>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-        </div>
+        <PapanStiker
+          unlockedIds={progress.stickers}
+          board={progress.stickerBoard || { sceneId: 'taman', items: [] }}
+          onSaveBoard={handleSaveBoard}
+          onClose={() => setShowStickers(false)}
+        />
       )}
 
       {/* Modal Profil & Sinkronisasi */}
