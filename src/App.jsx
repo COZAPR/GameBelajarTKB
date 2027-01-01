@@ -24,6 +24,7 @@ import {
   addReward,
 } from './utils/storage';
 import BacaSukuKata from './games/BacaSukuKata';
+import HitungSeru from './games/HitungSeru';
 
 const GAME_MODULES = [
   {
@@ -40,7 +41,7 @@ const GAME_MODULES = [
     desc: 'Tambah & kurang gambar 1–20',
     emoji: '🧮',
     color: 'from-sky-400 to-blue-500 border-blue-700',
-    ready: false,
+    ready: true,
   },
   {
     id: 'pola',
@@ -246,6 +247,11 @@ export default function App() {
       <main className="max-w-4xl w-full mx-auto flex-1">
         {activeGame === 'baca' ? (
           <BacaSukuKata
+            onBack={() => setActiveGame(null)}
+            onComplete={handleGameComplete}
+          />
+        ) : activeGame === 'hitung' ? (
+          <HitungSeru
             onBack={() => setActiveGame(null)}
             onComplete={handleGameComplete}
           />
