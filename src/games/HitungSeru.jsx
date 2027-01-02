@@ -1,7 +1,16 @@
 import { useState, useEffect, useCallback } from 'react';
-import { Volume2, ArrowLeft, Star, RotateCcw, Sparkles, RefreshCw } from 'lucide-react';
+import {
+  Volume2,
+  ArrowLeft,
+  ArrowRight,
+  Star,
+  RotateCcw,
+  RefreshCw,
+  Award,
+} from 'lucide-react';
 import { speak, playSfx } from '../utils/sound';
 import { shuffleArray, getSeenIds, markAsSeen } from '../utils/questionHistory';
+import { LevelBadgeArt, GameSpriteArt } from '../components/StoryArt';
 
 const THEMES = [
   { emoji: '🍎', name: 'apel' },
@@ -240,44 +249,54 @@ export default function HitungSeru({
 
   if (roundResult) {
     return (
-      <div className="max-w-lg mx-auto bg-white rounded-3xl shadow-xl p-8 text-center border-4 border-yellow-300">
-        <div className="text-7xl mb-4 animate-bounce">🎉</div>
-        <h2 className="text-3xl font-extrabold text-sky-700 mb-2">Jago Berhitung!</h2>
-        <p className="text-lg text-gray-600 mb-6">Semua soal hitungan berhasil kamu selesaikan!</p>
+      <div className="max-w-lg mx-auto craft-surface rounded-[32px] p-7 sm:p-8 text-center border-2">
+        <GameSpriteArt
+          type="trophy"
+          className="w-24 h-24 mx-auto mb-3 animate-storybook-breathe"
+        />
+        <h2 className="text-3xl font-bold text-[#3D332C] mb-2">Jago Berhitung!</h2>
+        <p className="text-base sm:text-lg text-[#786A5E] font-semibold mb-6">
+          Semua hitungan berhasil kamu jawab dengan teliti.
+        </p>
 
-        <div className="flex justify-center items-center gap-2 bg-yellow-100 py-3 px-6 rounded-2xl mb-6">
-          <Star className="w-8 h-8 text-yellow-500 fill-yellow-400" />
-          <span className="text-2xl font-black text-yellow-700">+{TOTAL_QUESTIONS} Bintang</span>
+        <div className="inline-flex justify-center items-center gap-2 bg-[#FDF2D0] border-2 border-[#EBD28C] py-3 px-6 rounded-2xl mb-6">
+          <Star className="w-7 h-7 text-[#D69620] fill-[#F2C04B]" />
+          <span className="text-2xl font-black text-[#7A5410]">
+            +{TOTAL_QUESTIONS} Bintang
+          </span>
         </div>
 
         {roundResult.newSticker && (
-          <div className="bg-purple-50 border-2 border-purple-200 rounded-2xl p-4 mb-6">
-            <p className="text-sm font-bold text-purple-600 flex items-center justify-center gap-1 mb-2">
-              <Sparkles className="w-4 h-4" /> Stiker Baru Terbuka!
+          <div className="bg-[#F5EFFB] border-2 border-[#D4C3EC] rounded-2xl p-4 mb-6">
+            <p className="text-xs font-black text-[#5B4383] uppercase tracking-wide flex items-center justify-center gap-1.5 mb-2">
+              <Award className="w-4 h-4" /> Stiker Baru Terbuka
             </p>
             <div className="text-6xl mb-1">{roundResult.newSticker.emoji}</div>
-            <p className="font-bold text-purple-800">{roundResult.newSticker.name}</p>
+            <p className="font-bold text-[#3D332C]">{roundResult.newSticker.name}</p>
           </div>
         )}
 
         <div className="flex flex-wrap gap-3 justify-center">
           <button
+            type="button"
             onClick={onBack}
-            className="px-5 py-3.5 rounded-2xl bg-gray-200 hover:bg-gray-300 font-bold text-gray-700 text-base cursor-pointer"
+            className="px-5 py-3.5 rounded-2xl bg-[#F2ECE2] hover:bg-[#E7DEC9] border-2 border-[#DDD0B8] font-bold text-[#4A3F35] text-base cursor-pointer active:scale-95 transition"
           >
             Menu Utama
           </button>
           {onChangeLevel && (
             <button
+              type="button"
               onClick={onChangeLevel}
-              className="px-5 py-3.5 rounded-2xl bg-amber-100 hover:bg-amber-200 font-bold text-amber-800 text-base cursor-pointer"
+              className="px-5 py-3.5 rounded-2xl bg-[#FCF5E3] hover:bg-[#F5E8C7] border-2 border-[#E9D7AC] font-bold text-[#8A5D12] text-base cursor-pointer active:scale-95 transition"
             >
               Ganti Level
             </button>
           )}
           <button
+            type="button"
             onClick={() => startRound(level)}
-            className="px-6 py-3.5 rounded-2xl bg-green-500 hover:bg-green-600 text-white font-bold text-base flex items-center gap-2 shadow-lg cursor-pointer"
+            className="px-6 py-3.5 rounded-2xl bg-[#67AE7A] hover:bg-[#589E6B] text-white font-bold text-base flex items-center gap-2 border-b-4 border-[#48895A] active:translate-y-0.5 active:border-b-2 transition cursor-pointer"
           >
             <RotateCcw className="w-5 h-5" /> Main Lagi
           </button>
@@ -298,58 +317,63 @@ export default function HitungSeru({
     <div className="max-w-2xl mx-auto">
       <div className="flex items-center justify-between gap-2 mb-4">
         <button
+          type="button"
           onClick={() => {
             playSfx('click');
             onBack();
           }}
-          className="flex items-center gap-2 bg-white px-4 py-2.5 rounded-2xl shadow font-bold text-gray-700 hover:bg-gray-50 cursor-pointer"
+          className="flex items-center gap-2 craft-surface px-4 py-2.5 rounded-2xl border-2 font-bold text-[#4A3F35] hover:bg-[#F7EFE0] cursor-pointer active:scale-95 transition"
         >
           <ArrowLeft className="w-5 h-5" /> Kembali
         </button>
 
-        {/* Penanda Level Aktif (Ketuk untuk Ganti Level) */}
         <button
           type="button"
           onClick={() => onChangeLevel?.()}
           title="Ketuk untuk ganti level"
-          className={`flex items-center gap-1.5 px-3.5 py-2 rounded-2xl shadow font-extrabold text-xs sm:text-sm transition active:scale-95 cursor-pointer border-2 ${
+          className={`flex items-center gap-1.5 px-3.5 py-2 rounded-2xl font-extrabold text-xs sm:text-sm transition active:scale-95 cursor-pointer border-2 ${
             level === 1
-              ? 'bg-emerald-50 border-emerald-300 text-emerald-700 hover:bg-emerald-100'
-              : 'bg-rose-50 border-rose-300 text-rose-700 hover:bg-rose-100'
+              ? 'bg-[#EEF6EF] border-[#B6DABF] text-[#3B774B] hover:bg-[#E1F0E3]'
+              : 'bg-[#FCECE8] border-[#EAB6A9] text-[#B54C38] hover:bg-[#F8DDD6]'
           }`}
         >
-          <span>{level === 1 ? '🌱' : '🔥'}</span>
+          <LevelBadgeArt level={level} className="w-5 h-5" />
           <span>Level {level} ({level === 1 ? 'Mudah' : 'Sulit'})</span>
           <span className="underline opacity-75 ml-0.5">Ganti</span>
         </button>
 
-        <div className="bg-white px-4 py-2 rounded-2xl shadow font-extrabold text-sky-600">
+        <div className="craft-surface px-4 py-2 rounded-2xl border-2 font-black text-[#31689B]">
           {currentIndex + 1} / {TOTAL_QUESTIONS}
         </div>
       </div>
 
-      <div className="bg-white rounded-3xl shadow-xl p-5 sm:p-7 text-center border-4 border-sky-200">
-        <div className="flex justify-end mb-2">
-          <span className="text-xs font-bold bg-sky-50 text-sky-600 px-3 py-1 rounded-full border border-sky-200">
+      <div className="craft-surface rounded-[32px] p-5 sm:p-7 text-center border-2">
+        <div className="flex items-center justify-between gap-2 mb-3">
+          <span className="text-xs font-extrabold bg-[#E6F1F8] text-[#31689B] px-3 py-1 rounded-full border border-[#BCD6E8]">
+            Hitung Seru
+          </span>
+          <span className="text-xs font-bold bg-[#F6EFE2] text-[#786A5E] px-3 py-1 rounded-full border border-[#E5D7BF]">
             Soal selesai: {seenCount}/{totalPoolSize}
           </span>
         </div>
 
         <div className="flex flex-wrap items-center justify-center gap-3 mb-5">
           <button
+            type="button"
             onClick={() => speakQuestion(currentQ)}
-            className="flex items-center gap-2 bg-sky-100 hover:bg-sky-200 text-sky-700 font-bold px-4 py-2 rounded-full transition cursor-pointer text-sm sm:text-base"
+            className="flex items-center gap-2 bg-[#E6F1F8] hover:bg-[#D7E8F4] text-[#31689B] border-2 border-[#BCD6E8] font-bold px-4 py-2 rounded-full transition active:scale-95 cursor-pointer text-sm sm:text-base"
           >
             <Volume2 className="w-5 h-5" /> Dengarkan Soal
           </button>
 
           {countedKeys.length > 0 && !isAnswered && (
             <button
+              type="button"
               onClick={() => {
                 playSfx('click');
                 setCountedKeys([]);
               }}
-              className="flex items-center gap-1.5 bg-amber-100 hover:bg-amber-200 text-amber-800 font-bold px-3.5 py-2 rounded-full transition cursor-pointer text-xs sm:text-sm"
+              className="flex items-center gap-1.5 bg-[#FCF5E3] hover:bg-[#F5E8C7] text-[#8A5D12] border-2 border-[#E9D7AC] font-bold px-3.5 py-2 rounded-full transition active:scale-95 cursor-pointer text-xs sm:text-sm"
             >
               <RefreshCw className="w-4 h-4" /> Hitung Ulang ({countedKeys.length})
             </button>
@@ -357,36 +381,36 @@ export default function HitungSeru({
         </div>
 
         <div className="flex items-center justify-center gap-3 sm:gap-4 mb-5">
-          <span className="text-4xl sm:text-5xl font-black text-sky-700">{currentQ.a}</span>
+          <span className="text-4xl sm:text-5xl font-black text-[#3D332C]">{currentQ.a}</span>
           <span
-            className={`w-11 h-11 sm:w-12 sm:h-12 rounded-2xl flex items-center justify-center text-3xl font-black text-white shadow ${
-              currentQ.type === 'add' ? 'bg-emerald-500' : 'bg-rose-500'
+            className={`w-11 h-11 sm:w-12 sm:h-12 rounded-2xl flex items-center justify-center text-3xl font-black text-white shadow-sm ${
+              currentQ.type === 'add' ? 'bg-[#67AE7A]' : 'bg-[#E87A64]'
             }`}
           >
             {currentQ.type === 'add' ? '+' : '−'}
           </span>
-          <span className="text-4xl sm:text-5xl font-black text-sky-700">{currentQ.b}</span>
-          <span className="text-4xl sm:text-5xl font-black text-gray-400">=</span>
+          <span className="text-4xl sm:text-5xl font-black text-[#3D332C]">{currentQ.b}</span>
+          <span className="text-4xl sm:text-5xl font-black text-[#A89A8B]">=</span>
           <span
-            className={`min-w-[64px] h-14 sm:h-16 px-3 rounded-2xl flex items-center justify-center text-4xl sm:text-5xl font-black border-4 transition-all ${
+            className={`min-w-[64px] h-14 sm:h-16 px-3 rounded-2xl flex items-center justify-center text-4xl sm:text-5xl font-black border-3 transition-all ${
               isAnswered
-                ? 'bg-green-100 border-green-400 text-green-700 scale-110'
-                : 'bg-yellow-50 border-yellow-400 border-dashed text-yellow-500'
+                ? 'bg-[#E7F4EA] border-[#67AE7A] text-[#2F6A40] scale-110'
+                : 'bg-[#FDF6E2] border-[#E5A93B] border-dashed text-[#BC821F]'
             }`}
           >
             {isAnswered ? currentQ.answer : '?'}
           </span>
         </div>
 
-        <p className="text-xs sm:text-sm text-gray-500 font-semibold mb-3">
+        <p className="text-xs sm:text-sm text-[#786A5E] font-semibold mb-3">
           {currentQ.type === 'add'
-            ? '💡 Ketuk gambarnya satu per satu untuk membantu menghitung!'
-            : '💡 Gambar yang disilang sudah diambil. Ketuk gambar yang tersisa untuk menghitung!'}
+            ? 'Ketuk gambarnya satu per satu untuk membantu menghitung.'
+            : 'Gambar yang disilang sudah diambil. Ketuk gambar yang tersisa untuk menghitung.'}
         </p>
 
         {currentQ.type === 'add' ? (
           <div className="flex flex-col sm:flex-row items-center justify-center gap-3 mb-7">
-            <div className="w-full sm:flex-1 bg-sky-50 border-2 border-sky-200 rounded-2xl p-3 flex flex-wrap justify-center gap-2">
+            <div className="w-full sm:flex-1 bg-[#F2F7FB] border-2 border-[#C8DCEB] rounded-2xl p-3 flex flex-wrap justify-center gap-2">
               {Array.from({ length: currentQ.a }).map((_, idx) => {
                 const key = `a-${idx}`;
                 const order = countedKeys.indexOf(key);
@@ -397,15 +421,15 @@ export default function HitungSeru({
                     onClick={() => handleTapItem(key)}
                     className={`relative p-1.5 rounded-xl transition cursor-pointer active:scale-90 ${
                       order !== -1
-                        ? 'bg-yellow-200/80 ring-2 ring-yellow-400 scale-105'
-                        : 'hover:bg-sky-100'
+                        ? 'bg-[#FDF2D0] ring-2 ring-[#E5A93B] scale-105'
+                        : 'hover:bg-[#E4EFF7]'
                     }`}
                   >
                     <span className={`${emojiSizeClass} leading-none block`}>
                       {currentQ.theme.emoji}
                     </span>
                     {order !== -1 && (
-                      <span className="absolute -top-1.5 -right-1.5 w-6 h-6 rounded-full bg-sky-600 text-white text-xs font-black flex items-center justify-center shadow">
+                      <span className="absolute -top-1.5 -right-1.5 w-6 h-6 rounded-full bg-[#5B9BD5] text-white text-xs font-black flex items-center justify-center shadow-sm">
                         {order + 1}
                       </span>
                     )}
@@ -414,9 +438,9 @@ export default function HitungSeru({
               })}
             </div>
 
-            <span className="text-3xl font-black text-emerald-500">+</span>
+            <span className="text-3xl font-black text-[#48895A]">+</span>
 
-            <div className="w-full sm:flex-1 bg-emerald-50 border-2 border-emerald-200 rounded-2xl p-3 flex flex-wrap justify-center gap-2">
+            <div className="w-full sm:flex-1 bg-[#EFF7F1] border-2 border-[#C2DEC9] rounded-2xl p-3 flex flex-wrap justify-center gap-2">
               {Array.from({ length: currentQ.b }).map((_, idx) => {
                 const key = `b-${idx}`;
                 const order = countedKeys.indexOf(key);
@@ -427,15 +451,15 @@ export default function HitungSeru({
                     onClick={() => handleTapItem(key)}
                     className={`relative p-1.5 rounded-xl transition cursor-pointer active:scale-90 ${
                       order !== -1
-                        ? 'bg-yellow-200/80 ring-2 ring-yellow-400 scale-105'
-                        : 'hover:bg-emerald-100'
+                        ? 'bg-[#FDF2D0] ring-2 ring-[#E5A93B] scale-105'
+                        : 'hover:bg-[#DFEFE3]'
                     }`}
                   >
                     <span className={`${emojiSizeClass} leading-none block`}>
                       {currentQ.theme.emoji}
                     </span>
                     {order !== -1 && (
-                      <span className="absolute -top-1.5 -right-1.5 w-6 h-6 rounded-full bg-emerald-600 text-white text-xs font-black flex items-center justify-center shadow">
+                      <span className="absolute -top-1.5 -right-1.5 w-6 h-6 rounded-full bg-[#48895A] text-white text-xs font-black flex items-center justify-center shadow-sm">
                         {order + 1}
                       </span>
                     )}
@@ -445,7 +469,7 @@ export default function HitungSeru({
             </div>
           </div>
         ) : (
-          <div className="bg-rose-50/70 border-2 border-rose-200 rounded-2xl p-4 mb-7 flex flex-wrap justify-center gap-2.5">
+          <div className="bg-[#FDF3F0] border-2 border-[#EFCAC0] rounded-2xl p-4 mb-7 flex flex-wrap justify-center gap-2.5">
             {Array.from({ length: currentQ.a }).map((_, idx) => {
               const isRemoved = idx >= currentQ.answer;
               const key = `s-${idx}`;
@@ -461,7 +485,7 @@ export default function HitungSeru({
                     <span className={`${emojiSizeClass} leading-none block`}>
                       {currentQ.theme.emoji}
                     </span>
-                    <span className="absolute inset-0 flex items-center justify-center text-2xl sm:text-3xl font-black text-rose-600">
+                    <span className="absolute inset-0 flex items-center justify-center text-2xl sm:text-3xl font-black text-[#C25944]">
                       ✕
                     </span>
                   </div>
@@ -475,15 +499,15 @@ export default function HitungSeru({
                   onClick={() => handleTapItem(key)}
                   className={`relative p-1.5 rounded-xl transition cursor-pointer active:scale-90 ${
                     order !== -1
-                      ? 'bg-yellow-200/80 ring-2 ring-yellow-400 scale-105'
-                      : 'hover:bg-rose-100'
+                      ? 'bg-[#FDF2D0] ring-2 ring-[#E5A93B] scale-105'
+                      : 'hover:bg-[#F9E3DC]'
                   }`}
                 >
                   <span className={`${emojiSizeClass} leading-none block`}>
                     {currentQ.theme.emoji}
                   </span>
                   {order !== -1 && (
-                    <span className="absolute -top-1.5 -right-1.5 w-6 h-6 rounded-full bg-sky-600 text-white text-xs font-black flex items-center justify-center shadow">
+                    <span className="absolute -top-1.5 -right-1.5 w-6 h-6 rounded-full bg-[#5B9BD5] text-white text-xs font-black flex items-center justify-center shadow-sm">
                       {order + 1}
                     </span>
                   )}
@@ -498,11 +522,12 @@ export default function HitungSeru({
             {currentQ.options.map((opt) => (
               <button
                 key={opt}
+                type="button"
                 onClick={() => handleSelectOption(opt)}
-                className={`h-20 rounded-2xl text-3xl sm:text-4xl font-black shadow-md transition-all cursor-pointer ${
+                className={`h-20 rounded-2xl text-3xl sm:text-4xl font-black transition-all cursor-pointer ${
                   wrongAnswer === opt
-                    ? 'bg-red-400 text-white animate-shake'
-                    : 'bg-gradient-to-b from-sky-400 to-blue-500 hover:from-sky-500 hover:to-blue-600 text-white active:scale-95 border-b-4 border-blue-700'
+                    ? 'bg-[#D95D48] text-white animate-shake border-b-4 border-[#A63D2B]'
+                    : 'bg-[#5B9BD5] hover:bg-[#498AC6] text-white active:translate-y-0.5 active:border-b-2 border-b-[5px] border-[#3D79B0] shadow-sm'
                 }`}
               >
                 {opt}
@@ -511,14 +536,18 @@ export default function HitungSeru({
           </div>
         ) : (
           <div className="space-y-4">
-            <div className="text-2xl sm:text-3xl font-black text-green-600">
-              ✨ Benar! Jawabannya {currentQ.answer} ✨
+            <div className="inline-block bg-[#E7F4EA] border-2 border-[#B6DABF] text-[#2F6A40] px-6 py-2 rounded-2xl text-xl sm:text-2xl font-black">
+              Tepat! Jawabannya {currentQ.answer}
             </div>
             <button
+              type="button"
               onClick={handleNext}
-              className="w-full py-5 rounded-2xl bg-green-500 hover:bg-green-600 text-white text-2xl font-black shadow-lg border-b-4 border-green-700 active:scale-95 transition cursor-pointer"
+              className="w-full py-4.5 rounded-2xl bg-[#67AE7A] hover:bg-[#589E6B] text-white text-xl sm:text-2xl font-black border-b-[5px] border-[#48895A] active:translate-y-0.5 active:border-b-2 transition flex items-center justify-center gap-2 cursor-pointer"
             >
-              {currentIndex + 1 < TOTAL_QUESTIONS ? 'Soal Berikutnya ➡️' : 'Lihat Hadiah 🎁'}
+              <span>
+                {currentIndex + 1 < TOTAL_QUESTIONS ? 'Soal Berikutnya' : 'Lihat Hadiah'}
+              </span>
+              <ArrowRight className="w-6 h-6" />
             </button>
           </div>
         )}

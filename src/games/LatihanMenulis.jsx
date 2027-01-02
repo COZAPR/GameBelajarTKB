@@ -2,9 +2,10 @@ import { useState, useEffect, useCallback, useRef } from 'react';
 import {
   Volume2,
   ArrowLeft,
+  ArrowRight,
   Star,
   RotateCcw,
-  Sparkles,
+  Award,
   Eraser,
 } from 'lucide-react';
 import { speak, playSfx } from '../utils/sound';
@@ -13,34 +14,35 @@ import {
   markAsSeen,
   getSeenIds,
 } from '../utils/questionHistory';
+import { LevelBadgeArt, GameSpriteArt } from '../components/StoryArt';
 
 const LETTER_EXAMPLES = {
-  A: '🍎 Apel',
-  B: '⚽ Bola',
-  C: '🍒 Ceri',
-  D: '🍩 Donat',
-  E: '🦅 Elang',
-  F: '📷 Foto',
-  G: '🐘 Gajah',
-  H: '🐯 Harimau',
-  I: '🐟 Ikan',
-  J: '🍊 Jeruk',
-  K: '🐱 Kucing',
-  L: '🐝 Lebah',
-  M: '🚗 Mobil',
-  N: '🍍 Nanas',
-  O: '💊 Obat',
-  P: '🍌 Pisang',
-  Q: '✨ Huruf Q',
-  R: '🍞 Roti',
-  S: '🥛 Susu',
-  T: '🧢 Topi',
-  U: '🐍 Ular',
-  V: '🏺 Vas',
-  W: '🥕 Wortel',
-  X: '✨ Huruf X',
-  Y: '🪀 Yoyo',
-  Z: '🦓 Zebra',
+  A: 'Apel',
+  B: 'Bola',
+  C: 'Ceri',
+  D: 'Donat',
+  E: 'Elang',
+  F: 'Foto',
+  G: 'Gajah',
+  H: 'Harimau',
+  I: 'Ikan',
+  J: 'Jeruk',
+  K: 'Kucing',
+  L: 'Lebah',
+  M: 'Mobil',
+  N: 'Nanas',
+  O: 'Obat',
+  P: 'Pisang',
+  Q: 'Huruf Q',
+  R: 'Roti',
+  S: 'Susu',
+  T: 'Topi',
+  U: 'Ular',
+  V: 'Vas',
+  W: 'Wortel',
+  X: 'Huruf X',
+  Y: 'Yoyo',
+  Z: 'Zebra',
 };
 
 // Level 1: 26 Huruf Besar (A-Z) + 10 Angka (1-10) = 36 Karakter Unik
@@ -56,7 +58,7 @@ const LEVEL_1_ITEMS = [
     id: `T1_N_${i + 1}`,
     char: String(i + 1),
     kind: 'Angka',
-    hint: `🔢 Angka ${i + 1}`,
+    hint: `Angka ${i + 1}`,
     speakLabel: `angka ${i + 1}`,
   })),
 ];
@@ -74,27 +76,33 @@ const LEVEL_2_ITEMS = [
     id: `T2_N_${i + 11}`,
     char: String(i + 11),
     kind: 'Angka',
-    hint: `🔢 Angka ${i + 11}`,
+    hint: `Angka ${i + 11}`,
     speakLabel: `angka ${i + 11}`,
   })),
 ];
 
+// Palet Krayon Buku Cerita Hangat
 const BRUSH_COLORS = [
-  { id: 'rainbow', label: 'Pelangi', hex: 'rainbow', swatch: 'bg-gradient-to-tr from-rose-500 via-amber-400 to-sky-500' },
-  { id: 'teal', label: 'Toska', hex: '#0d9488', swatch: 'bg-teal-500' },
-  { id: 'rose', label: 'Merah', hex: '#f43f5e', swatch: 'bg-rose-500' },
-  { id: 'blue', label: 'Biru', hex: '#3b82f6', swatch: 'bg-blue-500' },
-  { id: 'purple', label: 'Ungu', hex: '#8b5cf6', swatch: 'bg-purple-500' },
-  { id: 'orange', label: 'Oranye', hex: '#f97316', swatch: 'bg-orange-500' },
+  {
+    id: 'rainbow',
+    label: 'Pelangi',
+    hex: 'rainbow',
+    swatch: 'bg-gradient-to-tr from-[#E87A64] via-[#E5A93B] to-[#5B9BD5]',
+  },
+  { id: 'teal', label: 'Toska', hex: '#4BA3A6', swatch: 'bg-[#4BA3A6]' },
+  { id: 'terracotta', label: 'Merah Bata', hex: '#E87A64', swatch: 'bg-[#E87A64]' },
+  { id: 'blue', label: 'Biru Langit', hex: '#5B9BD5', swatch: 'bg-[#5B9BD5]' },
+  { id: 'purple', label: 'Ungu Lembut', hex: '#9477C2', swatch: 'bg-[#9477C2]' },
+  { id: 'mustard', label: 'Kuning Kunyit', hex: '#E5A93B', swatch: 'bg-[#E5A93B]' },
 ];
 
 const CANVAS_SIZE = 360;
 const SKEL_SCALE = 4;
-const SKEL_SIZE = CANVAS_SIZE / SKEL_SCALE; // 90x90 untuk thinning cepat & presisi
+const SKEL_SIZE = CANVAS_SIZE / SKEL_SCALE;
 const TOTAL_QUESTIONS = 5;
 
 // Kuas berdiameter 28px (jari-jari 14px), sedangkan HIT_RADIUS 11.5px (< 14px)
-// sehingga titik MUSTAHIL berubah hijau sebelum warna krayon benar-benar menutupinya
+// sehingga titik mustahil berubah hijau sebelum warna krayon benar-benar menutupinya
 const BRUSH_WIDTH = 28;
 const HIT_RADIUS = 11.5;
 
@@ -138,7 +146,7 @@ function getCenteredDrawPos(ctx, text, fontSize, size) {
   };
 }
 
-// Algoritma Zhang-Suen untuk mengambil 1 garis tengah (centerline) yang rapi dari tiap huruf/angka
+// Algoritma Zhang-Suen untuk 1 garis tengah (centerline) yang rapi dari tiap huruf/angka
 function thinZhangSuen(grid, width, height) {
   const toDelete = [];
   let changed = true;
@@ -148,7 +156,6 @@ function thinZhangSuen(grid, width, height) {
     changed = false;
     iter++;
 
-    // Sub-iterasi 1
     toDelete.length = 0;
     for (let y = 1; y < height - 1; y++) {
       const row = y * width;
@@ -191,7 +198,6 @@ function thinZhangSuen(grid, width, height) {
       }
     }
 
-    // Sub-iterasi 2
     toDelete.length = 0;
     for (let y = 1; y < height - 1; y++) {
       const row = y * width;
@@ -279,7 +285,6 @@ function buildCheckpointsForChar(text) {
     }
   }
 
-  // Telusuri garis tengah secara berurutan (DFS) mulai dari ujung guratan
   const startOrder = Array.from(pixelMap.values()).sort((a, b) => a.deg - b.deg);
   const visited = new Set();
   const ordered = [];
@@ -317,7 +322,7 @@ function buildCheckpointsForChar(text) {
     return true;
   };
 
-  // Tahap 1: Pasang titik di semua ujung guratan (deg 0 atau 1) lebih dulu agar ujung huruf selalu penuh
+  // Tahap 1: Pasang titik di semua ujung guratan dulu
   for (const node of ordered) {
     if (node.deg > 1) continue;
     const cx = node.x * SKEL_SCALE + SKEL_SCALE / 2;
@@ -327,7 +332,7 @@ function buildCheckpointsForChar(text) {
     }
   }
 
-  // Tahap 2: Isi sisa garis tengah huruf/angka dengan jarak merata
+  // Tahap 2: Isi sepanjang garis tengah huruf/angka secara merata
   for (const node of ordered) {
     const cx = node.x * SKEL_SCALE + SKEL_SCALE / 2;
     const cy = node.y * SKEL_SCALE + SKEL_SCALE / 2;
@@ -346,14 +351,14 @@ function drawGuideLayer(canvas, text) {
 
   ctx.clearRect(0, 0, CANVAS_SIZE, CANVAS_SIZE);
 
-  // Latar kertas buku tulis anak
-  ctx.fillStyle = '#fefce8';
+  // Kertas buku tulis krem hangat
+  ctx.fillStyle = '#FFFDF5';
   ctx.fillRect(0, 0, CANVAS_SIZE, CANVAS_SIZE);
 
-  // Garis panduan buku tulis
+  // Garis panduan buku tulis lembut
   ctx.save();
   ctx.lineWidth = 2;
-  ctx.strokeStyle = '#bae6fd';
+  ctx.strokeStyle = '#C7DFEC';
   ctx.beginPath();
   ctx.moveTo(16, 72);
   ctx.lineTo(CANVAS_SIZE - 16, 72);
@@ -362,7 +367,7 @@ function drawGuideLayer(canvas, text) {
   ctx.stroke();
 
   ctx.setLineDash([8, 8]);
-  ctx.strokeStyle = '#fda4af';
+  ctx.strokeStyle = '#EBB0A6';
   ctx.beginPath();
   ctx.moveTo(16, 180);
   ctx.lineTo(CANVAS_SIZE - 16, 180);
@@ -375,12 +380,12 @@ function drawGuideLayer(canvas, text) {
   ctx.font = fontStr;
   const { x: drawX, y: drawY } = getCenteredDrawPos(ctx, text, fontSize, CANVAS_SIZE);
 
-  ctx.fillStyle = '#e2e8f0';
+  ctx.fillStyle = '#EAE2D2';
   ctx.fillText(text, drawX, drawY);
 
   ctx.setLineDash([7, 7]);
-  ctx.lineWidth = 3;
-  ctx.strokeStyle = '#94a3b8';
+  ctx.lineWidth = 2.8;
+  ctx.strokeStyle = '#B2A492';
   ctx.strokeText(text, drawX, drawY);
   ctx.restore();
 }
@@ -491,10 +496,10 @@ export default function LatihanMenulis({
   const getStrokeStyle = () => {
     if (brushId === 'rainbow') {
       hueRef.current = (hueRef.current + 5) % 360;
-      return `hsl(${hueRef.current}, 92%, 52%)`;
+      return `hsl(${hueRef.current}, 74%, 56%)`;
     }
     const found = BRUSH_COLORS.find((b) => b.id === brushId);
-    return found ? found.hex : '#0d9488';
+    return found ? found.hex : '#4BA3A6';
   };
 
   const markHitsAlongSegment = (x1, y1, x2, y2) => {
@@ -607,46 +612,54 @@ export default function LatihanMenulis({
 
   if (roundResult) {
     return (
-      <div className="max-w-lg mx-auto bg-white rounded-3xl shadow-xl p-8 text-center border-4 border-yellow-300">
-        <div className="text-7xl mb-4 animate-bounce">🎉</div>
-        <h2 className="text-3xl font-extrabold text-teal-700 mb-2">Tulisanmu Rapi Sekali!</h2>
-        <p className="text-lg text-gray-600 mb-6">
-          Semua huruf dan angka berhasil kamu tebalkan dengan hebat!
+      <div className="max-w-lg mx-auto craft-surface rounded-[32px] p-7 sm:p-8 text-center border-2">
+        <GameSpriteArt
+          type="trophy"
+          className="w-24 h-24 mx-auto mb-3 animate-storybook-breathe"
+        />
+        <h2 className="text-3xl font-bold text-[#3D332C] mb-2">Tulisanmu Rapi!</h2>
+        <p className="text-base sm:text-lg text-[#786A5E] font-semibold mb-6">
+          Semua huruf dan angka berhasil kamu tebalkan sampai tuntas.
         </p>
 
-        <div className="flex justify-center items-center gap-2 bg-yellow-100 py-3 px-6 rounded-2xl mb-6">
-          <Star className="w-8 h-8 text-yellow-500 fill-yellow-400" />
-          <span className="text-2xl font-black text-yellow-700">+{TOTAL_QUESTIONS} Bintang</span>
+        <div className="inline-flex justify-center items-center gap-2 bg-[#FDF2D0] border-2 border-[#EBD28C] py-3 px-6 rounded-2xl mb-6">
+          <Star className="w-7 h-7 text-[#D69620] fill-[#F2C04B]" />
+          <span className="text-2xl font-black text-[#7A5410]">
+            +{TOTAL_QUESTIONS} Bintang
+          </span>
         </div>
 
         {roundResult.newSticker && (
-          <div className="bg-purple-50 border-2 border-purple-200 rounded-2xl p-4 mb-6">
-            <p className="text-sm font-bold text-purple-600 flex items-center justify-center gap-1 mb-2">
-              <Sparkles className="w-4 h-4" /> Stiker Baru Terbuka!
+          <div className="bg-[#F5EFFB] border-2 border-[#D4C3EC] rounded-2xl p-4 mb-6">
+            <p className="text-xs font-black text-[#5B4383] uppercase tracking-wide flex items-center justify-center gap-1.5 mb-2">
+              <Award className="w-4 h-4" /> Stiker Baru Terbuka
             </p>
             <div className="text-6xl mb-1">{roundResult.newSticker.emoji}</div>
-            <p className="font-bold text-purple-800">{roundResult.newSticker.name}</p>
+            <p className="font-bold text-[#3D332C]">{roundResult.newSticker.name}</p>
           </div>
         )}
 
         <div className="flex flex-wrap gap-3 justify-center">
           <button
+            type="button"
             onClick={onBack}
-            className="px-5 py-3.5 rounded-2xl bg-gray-200 hover:bg-gray-300 font-bold text-gray-700 text-base cursor-pointer"
+            className="px-5 py-3.5 rounded-2xl bg-[#F2ECE2] hover:bg-[#E7DEC9] border-2 border-[#DDD0B8] font-bold text-[#4A3F35] text-base cursor-pointer active:scale-95 transition"
           >
             Menu Utama
           </button>
           {onChangeLevel && (
             <button
+              type="button"
               onClick={onChangeLevel}
-              className="px-5 py-3.5 rounded-2xl bg-amber-100 hover:bg-amber-200 font-bold text-amber-800 text-base cursor-pointer"
+              className="px-5 py-3.5 rounded-2xl bg-[#FCF5E3] hover:bg-[#F5E8C7] border-2 border-[#E9D7AC] font-bold text-[#8A5D12] text-base cursor-pointer active:scale-95 transition"
             >
               Ganti Level
             </button>
           )}
           <button
+            type="button"
             onClick={() => startRound(level)}
-            className="px-6 py-3.5 rounded-2xl bg-green-500 hover:bg-green-600 text-white font-bold text-base flex items-center gap-2 shadow-lg cursor-pointer"
+            className="px-6 py-3.5 rounded-2xl bg-[#67AE7A] hover:bg-[#589E6B] text-white font-bold text-base flex items-center gap-2 border-b-4 border-[#48895A] active:translate-y-0.5 active:border-b-2 transition cursor-pointer"
           >
             <RotateCcw className="w-5 h-5" /> Main Lagi
           </button>
@@ -666,42 +679,42 @@ export default function LatihanMenulis({
     <div className="max-w-xl mx-auto">
       <div className="flex items-center justify-between gap-2 mb-4">
         <button
+          type="button"
           onClick={() => {
             playSfx('click');
             onBack();
           }}
-          className="flex items-center gap-2 bg-white px-4 py-2.5 rounded-2xl shadow font-bold text-gray-700 hover:bg-gray-50 cursor-pointer"
+          className="flex items-center gap-2 craft-surface px-4 py-2.5 rounded-2xl border-2 font-bold text-[#4A3F35] hover:bg-[#F7EFE0] cursor-pointer active:scale-95 transition"
         >
           <ArrowLeft className="w-5 h-5" /> Kembali
         </button>
 
-        {/* Penanda Level Aktif (Ketuk untuk Ganti Level) */}
         <button
           type="button"
           onClick={() => onChangeLevel?.()}
           title="Ketuk untuk ganti level"
-          className={`flex items-center gap-1.5 px-3.5 py-2 rounded-2xl shadow font-extrabold text-xs sm:text-sm transition active:scale-95 cursor-pointer border-2 ${
+          className={`flex items-center gap-1.5 px-3.5 py-2 rounded-2xl font-extrabold text-xs sm:text-sm transition active:scale-95 cursor-pointer border-2 ${
             level === 1
-              ? 'bg-emerald-50 border-emerald-300 text-emerald-700 hover:bg-emerald-100'
-              : 'bg-rose-50 border-rose-300 text-rose-700 hover:bg-rose-100'
+              ? 'bg-[#EEF6EF] border-[#B6DABF] text-[#3B774B] hover:bg-[#E1F0E3]'
+              : 'bg-[#FCECE8] border-[#EAB6A9] text-[#B54C38] hover:bg-[#F8DDD6]'
           }`}
         >
-          <span>{level === 1 ? '🌱' : '🔥'}</span>
+          <LevelBadgeArt level={level} className="w-5 h-5" />
           <span>Level {level} ({level === 1 ? 'Mudah' : 'Sulit'})</span>
           <span className="underline opacity-75 ml-0.5">Ganti</span>
         </button>
 
-        <div className="bg-white px-4 py-2 rounded-2xl shadow font-extrabold text-teal-600">
+        <div className="craft-surface px-4 py-2 rounded-2xl border-2 font-black text-[#296B6D]">
           {currentIndex + 1} / {TOTAL_QUESTIONS}
         </div>
       </div>
 
-      <div className="bg-white rounded-3xl shadow-xl p-5 sm:p-6 text-center border-4 border-teal-200">
+      <div className="craft-surface rounded-[32px] p-5 sm:p-6 text-center border-2">
         <div className="flex items-center justify-between flex-wrap gap-2 mb-3">
-          <span className="bg-teal-50 text-teal-700 border border-teal-200 text-xs font-black px-3 py-1 rounded-full">
-            ✏️ {currentItem.kind} • {currentItem.hint}
+          <span className="bg-[#EAF6F6] text-[#296B6D] border border-[#BDE0E1] text-xs font-extrabold px-3 py-1 rounded-full">
+            {currentItem.kind} • {currentItem.hint}
           </span>
-          <span className="text-xs font-bold bg-cyan-50 text-cyan-700 px-3 py-1 rounded-full border border-cyan-200">
+          <span className="text-xs font-bold bg-[#F6EFE2] text-[#786A5E] px-3 py-1 rounded-full border border-[#E5D7BF]">
             Selesai: {seenCount}/{currentBank.length}
           </span>
         </div>
@@ -710,7 +723,7 @@ export default function LatihanMenulis({
           <button
             type="button"
             onClick={() => speak(`Ayo tulis ${currentItem.speakLabel}!`)}
-            className="flex items-center gap-2 bg-cyan-100 hover:bg-cyan-200 text-cyan-800 font-bold px-4 py-2 rounded-full transition cursor-pointer text-sm"
+            className="flex items-center gap-2 bg-[#E6F1F8] hover:bg-[#D7E8F4] text-[#31689B] border-2 border-[#BCD6E8] font-bold px-4 py-2 rounded-full transition active:scale-95 cursor-pointer text-sm"
           >
             <Volume2 className="w-4 h-4" /> Dengarkan
           </button>
@@ -719,7 +732,7 @@ export default function LatihanMenulis({
             <button
               type="button"
               onClick={handleClearClick}
-              className="flex items-center gap-1.5 bg-amber-100 hover:bg-amber-200 text-amber-800 font-bold px-4 py-2 rounded-full transition cursor-pointer text-sm"
+              className="flex items-center gap-1.5 bg-[#FCF5E3] hover:bg-[#F5E8C7] text-[#8A5D12] border-2 border-[#E9D7AC] font-bold px-4 py-2 rounded-full transition active:scale-95 cursor-pointer text-sm"
             >
               <Eraser className="w-4 h-4" /> Hapus
             </button>
@@ -727,25 +740,23 @@ export default function LatihanMenulis({
         </div>
 
         <div className="max-w-[340px] mx-auto mb-3">
-          <div className="flex justify-between text-xs font-extrabold text-teal-700 mb-1">
+          <div className="flex justify-between text-xs font-extrabold text-[#296B6D] mb-1">
             <span>
-              Progres Menebalkan ({coveredIds.length}/{checkpoints.length} titik)
+              Progres ({coveredIds.length}/{checkpoints.length} titik)
             </span>
             <span>{actualPercent}%</span>
           </div>
-          <div className="h-3.5 bg-gray-100 rounded-full overflow-hidden border border-gray-200 p-0.5">
+          <div className="h-3.5 bg-[#EFE7D8] rounded-full overflow-hidden border border-[#DFD2BA] p-0.5">
             <div
               className={`h-full rounded-full transition-all duration-200 ${
-                isDone
-                  ? 'bg-gradient-to-r from-emerald-400 to-green-500'
-                  : 'bg-gradient-to-r from-teal-400 via-cyan-400 to-sky-500'
+                isDone ? 'bg-[#67AE7A]' : 'bg-[#4BA3A6]'
               }`}
               style={{ width: `${Math.max(4, actualPercent)}%` }}
             />
           </div>
         </div>
 
-        <div className="relative w-full max-w-[340px] aspect-square mx-auto rounded-3xl overflow-hidden border-4 border-teal-300 shadow-inner mb-4 touch-none select-none">
+        <div className="relative w-full max-w-[340px] aspect-square mx-auto rounded-[26px] overflow-hidden border-3 border-[#B4D7D8] shadow-inner mb-4 touch-none select-none">
           <canvas
             ref={guideCanvasRef}
             width={CANVAS_SIZE}
@@ -777,9 +788,9 @@ export default function LatihanMenulis({
                   cx={pt.x}
                   cy={pt.y}
                   r={hit ? 3.5 : 4.5}
-                  fill={hit ? '#22c55e' : '#f59e0b'}
-                  fillOpacity={hit ? 0.8 : 0.85}
-                  stroke="#ffffff"
+                  fill={hit ? '#48895A' : '#E5A93B'}
+                  fillOpacity={hit ? 0.85 : 0.9}
+                  stroke="#FFFDF8"
                   strokeWidth="1.4"
                 />
               );
@@ -788,8 +799,8 @@ export default function LatihanMenulis({
 
           {isDone && (
             <div className="absolute inset-x-0 bottom-3 flex justify-center pointer-events-none">
-              <div className="bg-green-500 text-white px-5 py-2 rounded-full font-black text-lg shadow-lg animate-bounce">
-                ✨ Hebat! {currentItem.char} Selesai! ✨
+              <div className="bg-[#67AE7A] text-white px-5 py-2 rounded-full font-black text-base sm:text-lg border-2 border-[#FFFDF8] shadow-md">
+                Rapi banget! {currentItem.char} selesai!
               </div>
             </div>
           )}
@@ -797,8 +808,8 @@ export default function LatihanMenulis({
 
         {!isDone ? (
           <div>
-            <p className="text-xs text-gray-500 font-bold mb-2">
-              💡 Ikuti semua titik kuning di tengah huruf sampai semuanya berubah hijau!
+            <p className="text-xs text-[#786A5E] font-bold mb-2.5">
+              Ikuti semua titik kuning di tengah huruf sampai semuanya berubah hijau.
             </p>
             <div className="flex items-center justify-center gap-2.5 flex-wrap">
               {BRUSH_COLORS.map((c) => (
@@ -810,10 +821,10 @@ export default function LatihanMenulis({
                     setBrushId(c.id);
                   }}
                   title={`Krayon ${c.label}`}
-                  className={`w-10 h-10 rounded-full ${c.swatch} shadow-md transition cursor-pointer ${
+                  className={`w-10 h-10 rounded-full ${c.swatch} border-2 border-[#FFFDF8] shadow-sm transition cursor-pointer ${
                     brushId === c.id
-                      ? 'ring-4 ring-teal-400 scale-115'
-                      : 'opacity-80 hover:scale-105'
+                      ? 'ring-3 ring-[#3D332C] scale-110'
+                      : 'opacity-85 hover:scale-105'
                   }`}
                 />
               ))}
@@ -822,10 +833,14 @@ export default function LatihanMenulis({
         ) : (
           <div className="space-y-3">
             <button
+              type="button"
               onClick={handleNext}
-              className="w-full py-5 rounded-2xl bg-green-500 hover:bg-green-600 text-white text-2xl font-black shadow-lg border-b-4 border-green-700 active:scale-95 transition cursor-pointer"
+              className="w-full py-4.5 rounded-2xl bg-[#67AE7A] hover:bg-[#589E6B] text-white text-xl sm:text-2xl font-black border-b-[5px] border-[#48895A] active:translate-y-0.5 active:border-b-2 transition flex items-center justify-center gap-2 cursor-pointer"
             >
-              {currentIndex + 1 < TOTAL_QUESTIONS ? 'Huruf Berikutnya ➡️' : 'Lihat Hadiah 🎁'}
+              <span>
+                {currentIndex + 1 < TOTAL_QUESTIONS ? 'Huruf Berikutnya' : 'Lihat Hadiah'}
+              </span>
+              <ArrowRight className="w-6 h-6" />
             </button>
           </div>
         )}

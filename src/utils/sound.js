@@ -3,10 +3,11 @@ const SETTINGS_KEY = 'tkb_audio_settings_v3';
 export const BGM_TRACKS = [
   {
     id: 'ceria',
-    name: 'Ceria',
+    name: 'Marimba Ceria',
     emoji: '☀️',
-    desc: 'Riang & bersemangat',
-    stepMs: 260,
+    desc: 'Marimba kayu & ukulele riang',
+    instrument: 'marimba',
+    stepMs: 265,
     loopsBeforeSwitch: 4,
     melody: [
       523.25, 0, 659.25, 783.99, 659.25, 0, 783.99, 880.0,
@@ -21,21 +22,20 @@ export const BGM_TRACKS = [
       174.61, 0, 0, 0, 196.0, 0, 0, 0,
     ],
     chords: [
-      [523.25, 659.25], null, null, null, [523.25, 783.99], null, null, null,
-      [392.0, 587.33], null, null, null, [392.0, 493.88], null, null, null,
-      [440.0, 659.25], null, null, null, [440.0, 523.25], null, null, null,
-      [349.23, 523.25], null, null, null, [392.0, 587.33], null, null, null,
+      [261.63, 329.63, 392.0], null, null, null, [261.63, 329.63, 440.0], null, null, null,
+      [196.0, 246.94, 293.66], null, null, null, [196.0, 246.94, 392.0], null, null, null,
+      [220.0, 261.63, 329.63], null, null, null, [261.63, 329.63, 392.0], null, null, null,
+      [174.61, 220.0, 261.63], null, null, null, [196.0, 293.66, 392.0], null, null, null,
     ],
-    melodyWave: 'sine',
-    overtoneGain: 0.09,
-    noteDuration: 0.34,
+    noteDuration: 0.36,
   },
   {
     id: 'santai',
-    name: 'Santai',
+    name: 'Kalimba Pagi',
     emoji: '☁️',
-    desc: 'Lembut & menenangkan',
-    stepMs: 360,
+    desc: 'Kalimba lembut & menenangkan',
+    instrument: 'kalimba',
+    stepMs: 365,
     loopsBeforeSwitch: 3,
     melody: [
       349.23, 0, 440.0, 0, 523.25, 0, 440.0, 0,
@@ -50,21 +50,20 @@ export const BGM_TRACKS = [
       196.0, 0, 0, 0, 174.61, 0, 0, 0,
     ],
     chords: [
-      [349.23, 440.0], null, null, null, null, null, null, null,
-      [349.23, 466.16], null, null, null, [392.0, 523.25], null, null, null,
-      [349.23, 523.25], null, null, null, [466.16, 587.33], null, null, null,
-      [392.0, 523.25], null, null, null, [349.23, 440.0], null, null, null,
+      [174.61, 261.63, 349.23], null, null, null, null, null, null, null,
+      [233.08, 293.66, 349.23], null, null, null, [196.0, 261.63, 392.0], null, null, null,
+      [174.61, 220.0, 349.23], null, null, null, [233.08, 293.66, 466.16], null, null, null,
+      [196.0, 261.63, 392.0], null, null, null, [174.61, 261.63, 349.23], null, null, null,
     ],
-    melodyWave: 'sine',
-    overtoneGain: 0.04,
-    noteDuration: 0.52,
+    noteDuration: 0.62,
   },
   {
     id: 'petualangan',
-    name: 'Petualangan',
+    name: 'Ukulele Taman',
     emoji: '🚀',
-    desc: 'Lincah & penuh semangat',
-    stepMs: 225,
+    desc: 'Petikan ukulele & xilofon lincah',
+    instrument: 'ukulele',
+    stepMs: 235,
     loopsBeforeSwitch: 5,
     melody: [
       392.0, 493.88, 587.33, 0, 783.99, 0, 659.25, 587.33,
@@ -79,20 +78,18 @@ export const BGM_TRACKS = [
       220.0, 0, 293.66, 0, 196.0, 0, 0, 0,
     ],
     chords: [
-      [392.0, 493.88], null, null, null, [392.0, 587.33], null, null, null,
-      [523.25, 659.25], null, null, null, [440.0, 587.33], null, null, null,
-      [493.88, 587.33], null, null, null, [523.25, 659.25], null, null, null,
-      [440.0, 587.33], null, null, null, [392.0, 493.88], null, null, null,
+      [196.0, 246.94, 293.66], null, null, null, [196.0, 293.66, 392.0], null, null, null,
+      [261.63, 329.63, 392.0], null, null, null, [220.0, 293.66, 349.23], null, null, null,
+      [246.94, 293.66, 392.0], null, null, null, [261.63, 329.63, 392.0], null, null, null,
+      [220.0, 293.66, 392.0], null, null, null, [196.0, 246.94, 392.0], null, null, null,
     ],
-    melodyWave: 'triangle',
-    overtoneGain: 0.08,
-    noteDuration: 0.28,
+    noteDuration: 0.3,
   },
 ];
 
 const DEFAULT_SETTINGS = {
   bgmEnabled: true,
-  bgmVolume: 0.8,
+  bgmVolume: 0.78,
   bgmMode: 'auto',
   bgmTrack: 'ceria',
   voiceEnabled: true,
@@ -106,7 +103,9 @@ const listeners = new Set();
 
 let audioCtx = null;
 let bgmMasterGain = null;
+let bgmWarmFilter = null;
 let bgmDuckGain = null;
+let noiseBuffer = null;
 let bgmTimeout = null;
 let bgmStep = 0;
 let bgmLoopCount = 0;
@@ -197,7 +196,7 @@ export async function initVoiceManifest() {
       }
     }
   } catch {
-    // Tidak masalah jika manifest belum dibuat
+    // Tidak masalah jika manifest belum tersedia
   }
   return voiceManifest;
 }
@@ -208,21 +207,42 @@ function getAudioContext() {
     if (AudioContextClass) {
       audioCtx = new AudioContextClass();
       bgmMasterGain = audioCtx.createGain();
+      bgmWarmFilter = audioCtx.createBiquadFilter();
       bgmDuckGain = audioCtx.createGain();
-      bgmMasterGain.gain.value = settings.bgmEnabled ? settings.bgmVolume * 0.58 : 0;
+
+      // Filter hangat agar tidak terdengar tajam seperti synth komputer
+      bgmWarmFilter.type = 'lowpass';
+      bgmWarmFilter.frequency.value = 2300;
+      bgmWarmFilter.Q.value = 0.7;
+
+      bgmMasterGain.gain.value = settings.bgmEnabled ? settings.bgmVolume * 0.56 : 0;
       bgmDuckGain.gain.value = 1.0;
-      bgmMasterGain.connect(bgmDuckGain);
+
+      bgmMasterGain.connect(bgmWarmFilter);
+      bgmWarmFilter.connect(bgmDuckGain);
       bgmDuckGain.connect(audioCtx.destination);
+
+      // Buffer derau halus untuk shaker akustik & efek kayu
+      const length = Math.floor(audioCtx.sampleRate * 0.15);
+      noiseBuffer = audioCtx.createBuffer(1, length, audioCtx.sampleRate);
+      const data = noiseBuffer.getChannelData(0);
+      for (let i = 0; i < length; i++) {
+        data[i] = Math.random() * 2 - 1;
+      }
     }
   }
-  if (audioCtx && audioCtx.state === 'suspended' && (typeof document === 'undefined' || !document.hidden)) {
+  if (
+    audioCtx &&
+    audioCtx.state === 'suspended' &&
+    (typeof document === 'undefined' || !document.hidden)
+  ) {
     audioCtx.resume().catch(() => {});
   }
   return audioCtx;
 }
 
 function applyBgmVolumeNow() {
-  const targetSynthGain = settings.bgmEnabled ? settings.bgmVolume * 0.58 : 0;
+  const targetSynthGain = settings.bgmEnabled ? settings.bgmVolume * 0.56 : 0;
   if (audioCtx && bgmMasterGain) {
     bgmMasterGain.gain.cancelScheduledValues(audioCtx.currentTime);
     bgmMasterGain.gain.setTargetAtTime(targetSynthGain, audioCtx.currentTime, 0.05);
@@ -231,28 +251,124 @@ function applyBgmVolumeNow() {
 
 function setBgmDucked(ducked) {
   if (audioCtx && bgmDuckGain) {
-    const target = ducked ? 0.34 : 1.0;
+    const target = ducked ? 0.3 : 1.0;
     bgmDuckGain.gain.cancelScheduledValues(audioCtx.currentTime);
     bgmDuckGain.gain.setTargetAtTime(target, audioCtx.currentTime, 0.08);
   }
 }
 
-function playSynthBgmNote(ctx, freq, duration, type, volume, startTime) {
-  const osc = ctx.createOscillator();
+/* Sintesis Instrumen Akustik Hangat: Marimba Kayu, Kalimba, Petikan Ukulele, Bass Akustik */
+function playAcousticVoice(ctx, dest, freq, duration, instrument, volume, startTime) {
+  if (!freq || freq <= 0) return;
+
+  if (instrument === 'marimba') {
+    // Nada utama kayu marimba + ketukan harmonik ke-4 sangat singkat
+    const body = ctx.createOscillator();
+    const bodyGain = ctx.createGain();
+    body.type = 'sine';
+    body.frequency.setValueAtTime(freq, startTime);
+
+    bodyGain.gain.setValueAtTime(0.0008, startTime);
+    bodyGain.gain.linearRampToValueAtTime(volume, startTime + 0.008);
+    bodyGain.gain.exponentialRampToValueAtTime(0.0008, startTime + duration);
+
+    body.connect(bodyGain);
+    bodyGain.connect(dest);
+    body.start(startTime);
+    body.stop(startTime + duration + 0.02);
+
+    const knock = ctx.createOscillator();
+    const knockGain = ctx.createGain();
+    knock.type = 'sine';
+    knock.frequency.setValueAtTime(freq * 3.98, startTime);
+
+    knockGain.gain.setValueAtTime(0.0008, startTime);
+    knockGain.gain.linearRampToValueAtTime(volume * 0.22, startTime + 0.004);
+    knockGain.gain.exponentialRampToValueAtTime(0.0008, startTime + 0.045);
+
+    knock.connect(knockGain);
+    knockGain.connect(dest);
+    knock.start(startTime);
+    knock.stop(startTime + 0.06);
+    return;
+  }
+
+  if (instrument === 'kalimba') {
+    // Resonansi lembut bilah kalimba
+    const tine = ctx.createOscillator();
+    const tineGain = ctx.createGain();
+    tine.type = 'sine';
+    tine.frequency.setValueAtTime(freq, startTime);
+
+    tineGain.gain.setValueAtTime(0.0008, startTime);
+    tineGain.gain.linearRampToValueAtTime(volume * 0.9, startTime + 0.01);
+    tineGain.gain.exponentialRampToValueAtTime(0.0008, startTime + duration * 1.15);
+
+    tine.connect(tineGain);
+    tineGain.connect(dest);
+    tine.start(startTime);
+    tine.stop(startTime + duration * 1.2);
+
+    const shimmer = ctx.createOscillator();
+    const shimmerGain = ctx.createGain();
+    shimmer.type = 'sine';
+    shimmer.frequency.setValueAtTime(freq * 2.92, startTime);
+
+    shimmerGain.gain.setValueAtTime(0.0008, startTime);
+    shimmerGain.gain.linearRampToValueAtTime(volume * 0.14, startTime + 0.006);
+    shimmerGain.gain.exponentialRampToValueAtTime(0.0008, startTime + 0.09);
+
+    shimmer.connect(shimmerGain);
+    shimmerGain.connect(dest);
+    shimmer.start(startTime);
+    shimmer.stop(startTime + 0.11);
+    return;
+  }
+
+  // Petikan Ukulele / Gitar Nilon Hangat
+  const pluck = ctx.createOscillator();
+  const filter = ctx.createBiquadFilter();
   const gain = ctx.createGain();
 
-  osc.type = type;
-  osc.frequency.setValueAtTime(freq, startTime);
+  pluck.type = 'triangle';
+  pluck.frequency.setValueAtTime(freq, startTime);
 
-  gain.gain.setValueAtTime(0.001, startTime);
-  gain.gain.linearRampToValueAtTime(volume, startTime + 0.02);
-  gain.gain.exponentialRampToValueAtTime(0.001, startTime + duration);
+  filter.type = 'lowpass';
+  filter.frequency.setValueAtTime(Math.min(3400, freq * 4.5), startTime);
+  filter.frequency.exponentialRampToValueAtTime(Math.max(420, freq * 1.4), startTime + duration);
 
-  osc.connect(gain);
-  gain.connect(bgmMasterGain);
+  gain.gain.setValueAtTime(0.0008, startTime);
+  gain.gain.linearRampToValueAtTime(volume * 0.95, startTime + 0.007);
+  gain.gain.exponentialRampToValueAtTime(0.0008, startTime + duration);
 
-  osc.start(startTime);
-  osc.stop(startTime + duration + 0.02);
+  pluck.connect(filter);
+  filter.connect(gain);
+  gain.connect(dest);
+
+  pluck.start(startTime);
+  pluck.stop(startTime + duration + 0.02);
+}
+
+function playSoftShaker(ctx, dest, volume, startTime) {
+  if (!noiseBuffer) return;
+  const src = ctx.createBufferSource();
+  src.buffer = noiseBuffer;
+
+  const hp = ctx.createBiquadFilter();
+  hp.type = 'bandpass';
+  hp.frequency.setValueAtTime(4800, startTime);
+  hp.Q.value = 1.6;
+
+  const gain = ctx.createGain();
+  gain.gain.setValueAtTime(0.0008, startTime);
+  gain.gain.linearRampToValueAtTime(volume, startTime + 0.006);
+  gain.gain.exponentialRampToValueAtTime(0.0008, startTime + 0.045);
+
+  src.connect(hp);
+  hp.connect(gain);
+  gain.connect(dest);
+  src.start(startTime);
+  src.stop(startTime + 0.05);
 }
 
 function scheduleNextBgmStep() {
@@ -268,24 +384,53 @@ function scheduleNextBgmStep() {
     const now = ctx.currentTime;
     const idx = bgmStep % track.melody.length;
 
+    // Melodi utama akustik
     const mel = track.melody[idx];
     if (mel > 0) {
-      playSynthBgmNote(ctx, mel, track.noteDuration, track.melodyWave, 0.42, now);
-      if (track.overtoneGain > 0) {
-        playSynthBgmNote(ctx, mel * 2, track.noteDuration * 0.45, 'sine', track.overtoneGain, now);
-      }
+      playAcousticVoice(
+        ctx,
+        bgmMasterGain,
+        mel,
+        track.noteDuration,
+        track.instrument,
+        0.38,
+        now
+      );
     }
 
+    // Bass petik akustik hangat
     const bass = track.bass[idx];
     if (bass > 0) {
-      playSynthBgmNote(ctx, bass, track.noteDuration * 1.45, 'triangle', 0.34, now);
+      playAcousticVoice(
+        ctx,
+        bgmMasterGain,
+        bass,
+        track.noteDuration * 1.4,
+        'ukulele',
+        0.24,
+        now
+      );
     }
 
+    // Petikan akor ukulele bergiliran (strummed)
     const chord = track.chords[idx];
     if (chord) {
-      chord.forEach((f) => {
-        playSynthBgmNote(ctx, f, track.noteDuration * 1.3, 'sine', 0.14, now);
+      chord.forEach((f, cIdx) => {
+        playAcousticVoice(
+          ctx,
+          bgmMasterGain,
+          f,
+          track.noteDuration * 1.5,
+          track.instrument === 'kalimba' ? 'kalimba' : 'ukulele',
+          0.11,
+          now + cIdx * 0.022
+        );
       });
+    }
+
+    // Shaker akustik sangat lembut pada lagu ritmis
+    if (track.id === 'petualangan' && idx % 2 === 1) {
+      playSoftShaker(ctx, bgmMasterGain, 0.032, now);
     }
 
     bgmStep++;
@@ -353,7 +498,6 @@ function resumeFromBackground() {
   restartBgmLoop(false);
 }
 
-// Auto-pause musik & suara saat pindah tab, minimize browser, atau kunci layar HP/iPad
 export function initAutoPauseAudio() {
   if (visibilityInitialized || typeof document === 'undefined') return;
   visibilityInitialized = true;
@@ -618,44 +762,73 @@ export function speak(text, rate = 0.96) {
   window.speechSynthesis.speak(utterance);
 }
 
+/* Efek Suara Akustik Mainan Kayu & Marimba */
 export function playSfx(type) {
   if (!settings.sfxEnabled) return;
   if (typeof document !== 'undefined' && document.hidden) return;
   const ctx = getAudioContext();
   if (!ctx) return;
 
-  const volScale = Math.max(0.25, settings.voiceVolume);
+  const volScale = Math.max(0.28, settings.voiceVolume);
   const now = ctx.currentTime;
 
   if (type === 'click') {
-    playTone(ctx, 560, 0.08, 'sine', 0.18 * volScale, now);
+    // Ketukan balok kayu lembut (woodblock tap)
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(640, now);
+    osc.frequency.exponentialRampToValueAtTime(380, now + 0.045);
+
+    gain.gain.setValueAtTime(0.001, now);
+    gain.gain.linearRampToValueAtTime(0.2 * volScale, now + 0.004);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.065);
+
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start(now);
+    osc.stop(now + 0.075);
+  } else if (type === 'pop') {
+    // Letupan balon halus organik
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(310, now);
+    osc.frequency.exponentialRampToValueAtTime(860, now + 0.055);
+    gain.gain.setValueAtTime(0.001, now);
+    gain.gain.linearRampToValueAtTime(0.24 * volScale, now + 0.008);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.08);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start(now);
+    osc.stop(now + 0.09);
   } else if (type === 'mascot') {
-    playTone(ctx, 587.33, 0.1, 'sine', 0.22 * volScale, now);
-    playTone(ctx, 880.0, 0.16, 'triangle', 0.22 * volScale, now + 0.08);
+    // Denting xilofon ceria
+    playAcousticVoice(ctx, ctx.destination, 587.33, 0.16, 'marimba', 0.24 * volScale, now);
+    playAcousticVoice(ctx, ctx.destination, 783.99, 0.18, 'marimba', 0.24 * volScale, now + 0.075);
+    playAcousticVoice(ctx, ctx.destination, 1046.5, 0.24, 'kalimba', 0.22 * volScale, now + 0.15);
   } else if (type === 'correct') {
-    playTone(ctx, 523.25, 0.12, 'triangle', 0.24 * volScale, now);
-    playTone(ctx, 659.25, 0.18, 'triangle', 0.24 * volScale, now + 0.09);
+    // Triad marimba hangat
+    playAcousticVoice(ctx, ctx.destination, 523.25, 0.2, 'marimba', 0.26 * volScale, now);
+    playAcousticVoice(ctx, ctx.destination, 659.25, 0.24, 'marimba', 0.26 * volScale, now + 0.08);
+    playAcousticVoice(ctx, ctx.destination, 783.99, 0.3, 'kalimba', 0.22 * volScale, now + 0.16);
   } else if (type === 'wrong') {
-    playTone(ctx, 220, 0.14, 'sine', 0.2 * volScale, now);
-    playTone(ctx, 180, 0.2, 'sine', 0.18 * volScale, now + 0.1);
+    // Ketukan kayu rendah lembut (ramah untuk anak)
+    playAcousticVoice(ctx, ctx.destination, 311.13, 0.14, 'marimba', 0.22 * volScale, now);
+    playAcousticVoice(ctx, ctx.destination, 261.63, 0.2, 'marimba', 0.2 * volScale, now + 0.1);
   } else if (type === 'win') {
+    // Fanfare akustik marimba + kalimba
     const notes = [523.25, 659.25, 783.99, 1046.5];
     notes.forEach((freq, i) => {
-      playTone(ctx, freq, 0.2, 'triangle', 0.26 * volScale, now + i * 0.095);
+      playAcousticVoice(
+        ctx,
+        ctx.destination,
+        freq,
+        i === notes.length - 1 ? 0.55 : 0.24,
+        i === notes.length - 1 ? 'kalimba' : 'marimba',
+        0.28 * volScale,
+        now + i * 0.095
+      );
     });
   }
-}
-
-function playTone(ctx, freq, duration, type, volume, startTime) {
-  const osc = ctx.createOscillator();
-  const gain = ctx.createGain();
-  osc.type = type;
-  osc.frequency.setValueAtTime(freq, startTime);
-  gain.gain.setValueAtTime(volume, startTime);
-  gain.gain.exponentialRampToValueAtTime(0.001, startTime + duration);
-
-  osc.connect(gain);
-  gain.connect(ctx.destination);
-  osc.start(startTime);
-  osc.stop(startTime + duration);
 }

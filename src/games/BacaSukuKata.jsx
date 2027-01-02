@@ -1,5 +1,12 @@
 import { useState, useEffect, useCallback } from 'react';
-import { Volume2, ArrowLeft, Star, RotateCcw, Sparkles } from 'lucide-react';
+import {
+  Volume2,
+  ArrowLeft,
+  ArrowRight,
+  Star,
+  RotateCcw,
+  Award,
+} from 'lucide-react';
 import { speak, playSfx } from '../utils/sound';
 import {
   shuffleArray,
@@ -7,6 +14,7 @@ import {
   markAsSeen,
   getSeenIds,
 } from '../utils/questionHistory';
+import { LevelBadgeArt, GameSpriteArt } from '../components/StoryArt';
 
 // 60 Kata Level 1 (2 Suku Kata — 12 Ronde Penuh Tanpa Ulang)
 const WORDS_LEVEL_1 = [
@@ -238,44 +246,54 @@ export default function BacaSukuKata({
 
   if (roundResult) {
     return (
-      <div className="max-w-lg mx-auto bg-white rounded-3xl shadow-xl p-8 text-center border-4 border-yellow-300">
-        <div className="text-7xl mb-4 animate-bounce">🎉</div>
-        <h2 className="text-3xl font-extrabold text-purple-700 mb-2">Hebat Sekali!</h2>
-        <p className="text-lg text-gray-600 mb-6">Kamu berhasil membaca semua kata!</p>
+      <div className="max-w-lg mx-auto craft-surface rounded-[32px] p-7 sm:p-8 text-center border-2">
+        <GameSpriteArt
+          type="trophy"
+          className="w-24 h-24 mx-auto mb-3 animate-storybook-breathe"
+        />
+        <h2 className="text-3xl font-bold text-[#3D332C] mb-2">Keren Sekali!</h2>
+        <p className="text-base sm:text-lg text-[#786A5E] font-semibold mb-6">
+          Semua kata berhasil kamu susun sampai selesai.
+        </p>
 
-        <div className="flex justify-center items-center gap-2 bg-yellow-100 py-3 px-6 rounded-2xl mb-6">
-          <Star className="w-8 h-8 text-yellow-500 fill-yellow-400" />
-          <span className="text-2xl font-black text-yellow-700">+{TOTAL_QUESTIONS} Bintang</span>
+        <div className="inline-flex justify-center items-center gap-2 bg-[#FDF2D0] border-2 border-[#EBD28C] py-3 px-6 rounded-2xl mb-6">
+          <Star className="w-7 h-7 text-[#D69620] fill-[#F2C04B]" />
+          <span className="text-2xl font-black text-[#7A5410]">
+            +{TOTAL_QUESTIONS} Bintang
+          </span>
         </div>
 
         {roundResult.newSticker && (
-          <div className="bg-purple-50 border-2 border-purple-200 rounded-2xl p-4 mb-6">
-            <p className="text-sm font-bold text-purple-600 flex items-center justify-center gap-1 mb-2">
-              <Sparkles className="w-4 h-4" /> Stiker Baru Terbuka!
+          <div className="bg-[#F5EFFB] border-2 border-[#D4C3EC] rounded-2xl p-4 mb-6">
+            <p className="text-xs font-black text-[#5B4383] uppercase tracking-wide flex items-center justify-center gap-1.5 mb-2">
+              <Award className="w-4 h-4" /> Stiker Baru Terbuka
             </p>
             <div className="text-6xl mb-1">{roundResult.newSticker.emoji}</div>
-            <p className="font-bold text-purple-800">{roundResult.newSticker.name}</p>
+            <p className="font-bold text-[#3D332C]">{roundResult.newSticker.name}</p>
           </div>
         )}
 
         <div className="flex flex-wrap gap-3 justify-center">
           <button
+            type="button"
             onClick={onBack}
-            className="px-5 py-3.5 rounded-2xl bg-gray-200 hover:bg-gray-300 font-bold text-gray-700 text-base cursor-pointer"
+            className="px-5 py-3.5 rounded-2xl bg-[#F2ECE2] hover:bg-[#E7DEC9] border-2 border-[#DDD0B8] font-bold text-[#4A3F35] text-base cursor-pointer active:scale-95 transition"
           >
             Menu Utama
           </button>
           {onChangeLevel && (
             <button
+              type="button"
               onClick={onChangeLevel}
-              className="px-5 py-3.5 rounded-2xl bg-amber-100 hover:bg-amber-200 font-bold text-amber-800 text-base cursor-pointer"
+              className="px-5 py-3.5 rounded-2xl bg-[#FCF5E3] hover:bg-[#F5E8C7] border-2 border-[#E9D7AC] font-bold text-[#8A5D12] text-base cursor-pointer active:scale-95 transition"
             >
               Ganti Level
             </button>
           )}
           <button
+            type="button"
             onClick={() => startRound(level)}
-            className="px-6 py-3.5 rounded-2xl bg-green-500 hover:bg-green-600 text-white font-bold text-base flex items-center gap-2 shadow-lg cursor-pointer"
+            className="px-6 py-3.5 rounded-2xl bg-[#67AE7A] hover:bg-[#589E6B] text-white font-bold text-base flex items-center gap-2 border-b-4 border-[#48895A] active:translate-y-0.5 active:border-b-2 transition cursor-pointer"
           >
             <RotateCcw className="w-5 h-5" /> Main Lagi
           </button>
@@ -288,71 +306,76 @@ export default function BacaSukuKata({
     <div className="max-w-xl mx-auto">
       <div className="flex items-center justify-between gap-2 mb-4">
         <button
+          type="button"
           onClick={() => {
             playSfx('click');
             onBack();
           }}
-          className="flex items-center gap-2 bg-white px-4 py-2.5 rounded-2xl shadow font-bold text-gray-700 hover:bg-gray-50 cursor-pointer"
+          className="flex items-center gap-2 craft-surface px-4 py-2.5 rounded-2xl border-2 font-bold text-[#4A3F35] hover:bg-[#F7EFE0] cursor-pointer active:scale-95 transition"
         >
           <ArrowLeft className="w-5 h-5" /> Kembali
         </button>
 
-        {/* Penanda Level Aktif (Ketuk untuk Ganti Level) */}
         <button
           type="button"
           onClick={() => onChangeLevel?.()}
           title="Ketuk untuk ganti level"
-          className={`flex items-center gap-1.5 px-3.5 py-2 rounded-2xl shadow font-extrabold text-xs sm:text-sm transition active:scale-95 cursor-pointer border-2 ${
+          className={`flex items-center gap-1.5 px-3.5 py-2 rounded-2xl font-extrabold text-xs sm:text-sm transition active:scale-95 cursor-pointer border-2 ${
             level === 1
-              ? 'bg-emerald-50 border-emerald-300 text-emerald-700 hover:bg-emerald-100'
-              : 'bg-rose-50 border-rose-300 text-rose-700 hover:bg-rose-100'
+              ? 'bg-[#EEF6EF] border-[#B6DABF] text-[#3B774B] hover:bg-[#E1F0E3]'
+              : 'bg-[#FCECE8] border-[#EAB6A9] text-[#B54C38] hover:bg-[#F8DDD6]'
           }`}
         >
-          <span>{level === 1 ? '🌱' : '🔥'}</span>
+          <LevelBadgeArt level={level} className="w-5 h-5" />
           <span>Level {level} ({level === 1 ? 'Mudah' : 'Sulit'})</span>
           <span className="underline opacity-75 ml-0.5">Ganti</span>
         </button>
 
-        <div className="bg-white px-4 py-2 rounded-2xl shadow font-extrabold text-pink-600">
+        <div className="craft-surface px-4 py-2 rounded-2xl border-2 font-black text-[#B54C38]">
           {currentIndex + 1} / {TOTAL_QUESTIONS}
         </div>
       </div>
 
-      <div className="bg-white rounded-3xl shadow-xl p-6 sm:p-8 text-center border-4 border-pink-200">
-        <div className="flex justify-end mb-2">
-          <span className="text-xs font-bold bg-pink-50 text-pink-600 px-3 py-1 rounded-full border border-pink-200">
+      <div className="craft-surface rounded-[32px] p-6 sm:p-8 text-center border-2">
+        <div className="flex items-center justify-between gap-2 mb-4">
+          <span className="text-xs font-extrabold bg-[#FCECE8] text-[#B54C38] px-3 py-1 rounded-full border border-[#F0C6BC]">
+            Baca Suku Kata
+          </span>
+          <span className="text-xs font-bold bg-[#F6EFE2] text-[#786A5E] px-3 py-1 rounded-full border border-[#E5D7BF]">
             Kata selesai: {seenCount}/{currentBank.length}
           </span>
         </div>
 
         <div className="flex flex-col items-center mb-6">
           <button
+            type="button"
             onClick={() => speak(currentItem.word.toLowerCase())}
-            className="text-8xl sm:text-9xl hover:scale-105 transition active:scale-95 cursor-pointer mb-3"
+            className="w-36 h-36 sm:w-40 sm:h-40 rounded-[28px] bg-[#FAF3E3] border-2 border-[#E8D9BE] flex items-center justify-center text-7xl sm:text-8xl hover:scale-105 transition active:scale-95 cursor-pointer mb-3 shadow-inner"
             title="Ketuk untuk dengar suara"
           >
             {currentItem.emoji}
           </button>
           <button
+            type="button"
             onClick={() => speak(currentItem.word.toLowerCase())}
-            className="flex items-center gap-2 bg-blue-100 hover:bg-blue-200 text-blue-700 font-bold px-5 py-2.5 rounded-full transition cursor-pointer"
+            className="flex items-center gap-2 bg-[#E6F1F8] hover:bg-[#D7E8F4] text-[#31689B] border-2 border-[#BCD6E8] font-bold px-5 py-2 rounded-full transition active:scale-95 cursor-pointer text-sm sm:text-base"
           >
             <Volume2 className="w-5 h-5" /> Dengarkan Kata
           </button>
         </div>
 
-        <div className="flex justify-center gap-3 mb-8 flex-wrap">
+        <div className="flex justify-center gap-3 mb-7 flex-wrap">
           {currentItem.syllables.map((_, idx) => {
             const filledText = filledSlots[idx];
             return (
               <div
                 key={idx}
-                className={`min-w-[82px] h-20 px-4 rounded-2xl flex items-center justify-center text-3xl font-black border-4 transition-all ${
+                className={`min-w-[82px] h-20 px-4 rounded-2xl flex items-center justify-center text-3xl font-black border-3 transition-all ${
                   filledText
-                    ? 'bg-green-100 border-green-400 text-green-700 scale-105'
+                    ? 'bg-[#E7F4EA] border-[#67AE7A] text-[#2F6A40] scale-105'
                     : idx === filledSlots.length
-                    ? 'bg-yellow-50 border-yellow-400 border-dashed text-yellow-500'
-                    : 'bg-gray-50 border-gray-200 text-gray-300'
+                    ? 'bg-[#FDF6E2] border-[#E5A93B] border-dashed text-[#BC821F]'
+                    : 'bg-[#F7F1E5] border-[#E4D8C3] text-[#C2B6A4]'
                 }`}
               >
                 {filledText || '?'}
@@ -366,14 +389,15 @@ export default function BacaSukuKata({
             {options.map((opt) => (
               <button
                 key={opt.id}
+                type="button"
                 disabled={opt.used}
                 onClick={() => handleOptionClick(opt)}
-                className={`h-20 rounded-2xl text-2xl sm:text-3xl font-black shadow-md transition-all cursor-pointer ${
+                className={`h-20 rounded-2xl text-2xl sm:text-3xl font-black transition-all cursor-pointer ${
                   opt.used
-                    ? 'bg-gray-100 text-gray-300 shadow-none scale-95 cursor-default'
+                    ? 'bg-[#F3ECE0] text-[#CCC1B1] scale-95 cursor-default border-2 border-[#E7DEC9]'
                     : wrongId === opt.id
-                    ? 'bg-red-400 text-white animate-shake'
-                    : 'bg-gradient-to-b from-pink-400 to-pink-500 hover:from-pink-500 hover:to-pink-600 text-white active:scale-95 border-b-4 border-pink-700'
+                    ? 'bg-[#D95D48] text-white animate-shake border-b-4 border-[#A63D2B]'
+                    : 'bg-[#E87A64] hover:bg-[#DC6B55] text-white active:translate-y-0.5 active:border-b-2 border-b-[5px] border-[#C25944] shadow-sm'
                 }`}
               >
                 {opt.text}
@@ -382,14 +406,18 @@ export default function BacaSukuKata({
           </div>
         ) : (
           <div className="space-y-4">
-            <div className="text-3xl font-black text-green-600 tracking-wide">
-              ✨ {currentItem.word} ✨
+            <div className="inline-block bg-[#E7F4EA] border-2 border-[#B6DABF] text-[#2F6A40] px-6 py-2 rounded-2xl text-2xl sm:text-3xl font-black tracking-wide">
+              Pas banget! {currentItem.word}
             </div>
             <button
+              type="button"
               onClick={handleNext}
-              className="w-full py-5 rounded-2xl bg-green-500 hover:bg-green-600 text-white text-2xl font-black shadow-lg border-b-4 border-green-700 active:scale-95 transition cursor-pointer"
+              className="w-full py-4.5 rounded-2xl bg-[#67AE7A] hover:bg-[#589E6B] text-white text-xl sm:text-2xl font-black border-b-[5px] border-[#48895A] active:translate-y-0.5 active:border-b-2 transition flex items-center justify-center gap-2 cursor-pointer"
             >
-              {currentIndex + 1 < TOTAL_QUESTIONS ? 'Soal Berikutnya ➡️' : 'Lihat Hadiah 🎁'}
+              <span>
+                {currentIndex + 1 < TOTAL_QUESTIONS ? 'Soal Berikutnya' : 'Lihat Hadiah'}
+              </span>
+              <ArrowRight className="w-6 h-6" />
             </button>
           </div>
         )}

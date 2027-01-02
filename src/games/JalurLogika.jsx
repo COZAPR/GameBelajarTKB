@@ -7,19 +7,48 @@ import {
   ArrowDown,
   Star,
   RotateCcw,
-  Sparkles,
+  Award,
   Play,
   Trash2,
   Delete,
 } from 'lucide-react';
 import { speak, playSfx } from '../utils/sound';
 import { getSeenIds, markAsSeen } from '../utils/questionHistory';
+import { AvatarArt, GameSpriteArt, LevelBadgeArt } from '../components/StoryArt';
 
 const DIRECTIONS = {
-  UP: { id: 'UP', label: 'Atas', dr: -1, dc: 0, icon: ArrowUp, color: 'bg-sky-500 border-sky-700 hover:bg-sky-600' },
-  DOWN: { id: 'DOWN', label: 'Bawah', dr: 1, dc: 0, icon: ArrowDown, color: 'bg-amber-500 border-amber-700 hover:bg-amber-600' },
-  LEFT: { id: 'LEFT', label: 'Kiri', dr: 0, dc: -1, icon: ArrowLeft, color: 'bg-pink-500 border-pink-700 hover:bg-pink-600' },
-  RIGHT: { id: 'RIGHT', label: 'Kanan', dr: 0, dc: 1, icon: ArrowRight, color: 'bg-emerald-500 border-emerald-700 hover:bg-emerald-600' },
+  UP: {
+    id: 'UP',
+    label: 'Atas',
+    dr: -1,
+    dc: 0,
+    icon: ArrowUp,
+    color: 'bg-[#5B9BD5] border-[#3D79B0] hover:bg-[#498AC6]',
+  },
+  DOWN: {
+    id: 'DOWN',
+    label: 'Bawah',
+    dr: 1,
+    dc: 0,
+    icon: ArrowDown,
+    color: 'bg-[#E5A93B] border-[#BC821F] hover:bg-[#D79B2D]',
+  },
+  LEFT: {
+    id: 'LEFT',
+    label: 'Kiri',
+    dr: 0,
+    dc: -1,
+    icon: ArrowLeft,
+    color: 'bg-[#E87A64] border-[#C25944] hover:bg-[#DC6B55]',
+  },
+  RIGHT: {
+    id: 'RIGHT',
+    label: 'Kanan',
+    dr: 0,
+    dc: 1,
+    icon: ArrowRight,
+    color: 'bg-[#67AE7A] border-[#48895A] hover:bg-[#589E6B]',
+  },
 };
 
 const DIRS_LIST = [
@@ -29,7 +58,7 @@ const DIRS_LIST = [
   { dr: 0, dc: 1 },
 ];
 
-const OBSTACLE_EMOJIS = ['🌳', '🪨', '🌲', '🍄'];
+const OBSTACLE_SPRITES = ['tree', 'rock', 'pine', 'mushroom'];
 const TOTAL_QUESTIONS = 5;
 const MAX_COMMANDS = 12;
 const HISTORY_CAP = 500;
@@ -38,7 +67,7 @@ function randInt(min, max) {
   return Math.floor(Math.random() * (max - min + 1)) + min;
 }
 
-// Cari jarak terpendek (BFS) untuk memastikan peta 100% bisa diselesaikan
+// Cari jarak terpendek (BFS) agar peta 100% terjamin bisa diselesaikan
 function getShortestPathLength(size, start, goal, obstacleSet) {
   const queue = [{ r: start.r, c: start.c, dist: 0 }];
   const visited = new Set([`${start.r},${start.c}`]);
@@ -88,7 +117,6 @@ function hasStraightUnblockedLine(start, goal, obstacleSet) {
   return true;
 }
 
-// Generator peta prosedural ribuan kombinasi unik & terjamin bisa diselesaikan
 function generateUniquePuzzle(level, excludedIds) {
   const size = level === 1 ? 4 : 5;
   const minDist = level === 1 ? 3 : 5;
@@ -183,7 +211,7 @@ function buildRoundPuzzles(level) {
   return result;
 }
 
-// Hitung jejak langkah sementara (tracking preview) setiap kali anak menyusun panah
+// Hitung jejak langkah sementara (tracking preview) saat anak menyusun panah
 function computePreviewPath(puzzle, commands) {
   if (!puzzle || commands.length === 0) {
     return {
@@ -326,7 +354,7 @@ export default function JalurLogika({
     if (isRunning || isSolved) return;
     if (commands.length >= MAX_COMMANDS) {
       playSfx('wrong');
-      setFeedback(`Maksimal ${MAX_COMMANDS} langkah ya! Coba hapus langkah yang tidak perlu.`);
+      setFeedback(`Maksimal ${MAX_COMMANDS} langkah ya. Coba hapus langkah yang tidak perlu.`);
       return;
     }
     playSfx('click');
@@ -361,7 +389,7 @@ export default function JalurLogika({
 
     if (commands.length === 0) {
       playSfx('wrong');
-      setFeedback('Ketuk tombol panah dulu supaya kelinci tahu harus jalan ke mana!');
+      setFeedback('Ketuk tombol panah dulu supaya kelinci tahu harus jalan ke mana.');
       speak('Pilih tombol panah dulu ya!');
       return;
     }
@@ -376,7 +404,7 @@ export default function JalurLogika({
     const runStep = (stepIdx, pos) => {
       if (stepIdx >= commands.length) {
         playSfx('wrong');
-        setFeedback('Hampir sampai! Kelinci belum sampai ke wortel. Yuk tambah atau ubah langkahnya!');
+        setFeedback('Hampir sampai! Kelinci belum sampai ke wortel. Coba tambah atau ubah langkahnya.');
         speak('Hampir sampai! Coba tambah langkahnya lagi ya!');
         timerRef.current = setTimeout(() => {
           setRabbitPos(currentPuzzle.start);
@@ -402,8 +430,8 @@ export default function JalurLogika({
         playSfx('wrong');
         setIsCrashed(true);
         const msg = outOfBounds
-          ? 'Ups! Kelinci keluar pagar kebun. Yuk perbaiki langkahnya!'
-          : 'Ups! Ada penghalang di depan kelinci. Yuk cari jalan memutar!';
+          ? 'Kelinci hampir keluar pagar kebun. Yuk perbaiki langkahnya.'
+          : 'Ada penghalang di depan kelinci. Yuk cari jalan memutar.';
         setFeedback(msg);
         speak(
           outOfBounds
@@ -464,52 +492,60 @@ export default function JalurLogika({
 
   if (roundResult) {
     return (
-      <div className="max-w-lg mx-auto bg-white rounded-3xl shadow-xl p-8 text-center border-4 border-yellow-300">
-        <div className="text-7xl mb-4 animate-bounce">🎉</div>
-        <h2 className="text-3xl font-extrabold text-emerald-700 mb-2">Jago Logika!</h2>
-        <p className="text-lg text-gray-600 mb-6">
-          Kelinci berhasil mengumpulkan semua wortel berkat kamu!
+      <div className="max-w-lg mx-auto craft-surface rounded-[32px] p-7 sm:p-8 text-center border-2">
+        <GameSpriteArt
+          type="trophy"
+          className="w-24 h-24 mx-auto mb-3 animate-storybook-breathe"
+        />
+        <h2 className="text-3xl font-bold text-[#3D332C] mb-2">Jago Cari Jalan!</h2>
+        <p className="text-base sm:text-lg text-[#786A5E] font-semibold mb-6">
+          Kelinci berhasil mengumpulkan semua wortel berkat kamu.
         </p>
 
-        <div className="flex justify-center items-center gap-2 bg-yellow-100 py-3 px-6 rounded-2xl mb-6">
-          <Star className="w-8 h-8 text-yellow-500 fill-yellow-400" />
-          <span className="text-2xl font-black text-yellow-700">+{TOTAL_QUESTIONS} Bintang</span>
+        <div className="inline-flex justify-center items-center gap-2 bg-[#FDF2D0] border-2 border-[#EBD28C] py-3 px-6 rounded-2xl mb-6">
+          <Star className="w-7 h-7 text-[#D69620] fill-[#F2C04B]" />
+          <span className="text-2xl font-black text-[#7A5410]">
+            +{TOTAL_QUESTIONS} Bintang
+          </span>
         </div>
 
         {roundResult.newSticker && (
-          <div className="bg-purple-50 border-2 border-purple-200 rounded-2xl p-4 mb-6">
-            <p className="text-sm font-bold text-purple-600 flex items-center justify-center gap-1 mb-2">
-              <Sparkles className="w-4 h-4" /> Stiker Baru Terbuka!
+          <div className="bg-[#F5EFFB] border-2 border-[#D4C3EC] rounded-2xl p-4 mb-6">
+            <p className="text-xs font-black text-[#5B4383] uppercase tracking-wide flex items-center justify-center gap-1.5 mb-2">
+              <Award className="w-4 h-4" /> Stiker Baru Terbuka
             </p>
             <div className="text-6xl mb-1">{roundResult.newSticker.emoji}</div>
-            <p className="font-bold text-purple-800">{roundResult.newSticker.name}</p>
+            <p className="font-bold text-[#3D332C]">{roundResult.newSticker.name}</p>
           </div>
         )}
 
         <div className="flex flex-wrap gap-3 justify-center">
           <button
+            type="button"
             onClick={() => {
               clearTimer();
               onBack();
             }}
-            className="px-5 py-3.5 rounded-2xl bg-gray-200 hover:bg-gray-300 font-bold text-gray-700 text-base cursor-pointer"
+            className="px-5 py-3.5 rounded-2xl bg-[#F2ECE2] hover:bg-[#E7DEC9] border-2 border-[#DDD0B8] font-bold text-[#4A3F35] text-base cursor-pointer active:scale-95 transition"
           >
             Menu Utama
           </button>
           {onChangeLevel && (
             <button
+              type="button"
               onClick={() => {
                 clearTimer();
                 onChangeLevel();
               }}
-              className="px-5 py-3.5 rounded-2xl bg-amber-100 hover:bg-amber-200 font-bold text-amber-800 text-base cursor-pointer"
+              className="px-5 py-3.5 rounded-2xl bg-[#FCF5E3] hover:bg-[#F5E8C7] border-2 border-[#E9D7AC] font-bold text-[#8A5D12] text-base cursor-pointer active:scale-95 transition"
             >
               Ganti Level
             </button>
           )}
           <button
+            type="button"
             onClick={() => startRound(level)}
-            className="px-6 py-3.5 rounded-2xl bg-green-500 hover:bg-green-600 text-white font-bold text-base flex items-center gap-2 shadow-lg cursor-pointer"
+            className="px-6 py-3.5 rounded-2xl bg-[#67AE7A] hover:bg-[#589E6B] text-white font-bold text-base flex items-center gap-2 border-b-4 border-[#48895A] active:translate-y-0.5 active:border-b-2 transition cursor-pointer"
           >
             <RotateCcw className="w-5 h-5" /> Main Lagi
           </button>
@@ -526,17 +562,17 @@ export default function JalurLogika({
     <div className="max-w-2xl mx-auto">
       <div className="flex items-center justify-between gap-2 mb-4">
         <button
+          type="button"
           onClick={() => {
             clearTimer();
             playSfx('click');
             onBack();
           }}
-          className="flex items-center gap-2 bg-white px-4 py-2.5 rounded-2xl shadow font-bold text-gray-700 hover:bg-gray-50 cursor-pointer"
+          className="flex items-center gap-2 craft-surface px-4 py-2.5 rounded-2xl border-2 font-bold text-[#4A3F35] hover:bg-[#F7EFE0] cursor-pointer active:scale-95 transition"
         >
           <ArrowLeft className="w-5 h-5" /> Kembali
         </button>
 
-        {/* Penanda Level Aktif (Ketuk untuk Ganti Level) */}
         <button
           type="button"
           onClick={() => {
@@ -544,41 +580,41 @@ export default function JalurLogika({
             onChangeLevel?.();
           }}
           title="Ketuk untuk ganti level"
-          className={`flex items-center gap-1.5 px-3.5 py-2 rounded-2xl shadow font-extrabold text-xs sm:text-sm transition active:scale-95 cursor-pointer border-2 ${
+          className={`flex items-center gap-1.5 px-3.5 py-2 rounded-2xl font-extrabold text-xs sm:text-sm transition active:scale-95 cursor-pointer border-2 ${
             level === 1
-              ? 'bg-emerald-50 border-emerald-300 text-emerald-700 hover:bg-emerald-100'
-              : 'bg-rose-50 border-rose-300 text-rose-700 hover:bg-rose-100'
+              ? 'bg-[#EEF6EF] border-[#B6DABF] text-[#3B774B] hover:bg-[#E1F0E3]'
+              : 'bg-[#FCECE8] border-[#EAB6A9] text-[#B54C38] hover:bg-[#F8DDD6]'
           }`}
         >
-          <span>{level === 1 ? '🌱' : '🔥'}</span>
+          <LevelBadgeArt level={level} className="w-5 h-5" />
           <span>Level {level} ({level === 1 ? 'Mudah' : 'Sulit'})</span>
           <span className="underline opacity-75 ml-0.5">Ganti</span>
         </button>
 
-        <div className="bg-white px-4 py-2 rounded-2xl shadow font-extrabold text-emerald-600">
+        <div className="craft-surface px-4 py-2 rounded-2xl border-2 font-black text-[#3B774B]">
           {currentIndex + 1} / {TOTAL_QUESTIONS}
         </div>
       </div>
 
-      <div className="bg-white rounded-3xl shadow-xl p-5 sm:p-6 text-center border-4 border-emerald-200">
+      <div className="craft-surface rounded-[32px] p-5 sm:p-6 text-center border-2">
         <div className="flex items-center justify-between flex-wrap gap-2 mb-4">
           <button
+            type="button"
             onClick={() => speak('Susun tombol panah agar kelinci bisa berjalan sampai ke wortel!')}
-            className="flex items-center gap-2 bg-emerald-100 hover:bg-emerald-200 text-emerald-800 font-bold px-4 py-1.5 rounded-full transition cursor-pointer text-xs sm:text-sm"
+            className="flex items-center gap-2 bg-[#E6F1F8] hover:bg-[#D7E8F4] text-[#31689B] border-2 border-[#BCD6E8] font-bold px-4 py-1.5 rounded-full transition active:scale-95 cursor-pointer text-xs sm:text-sm"
           >
             <Volume2 className="w-4 h-4" /> Dengarkan Petunjuk
           </button>
 
-          <span className="text-xs font-bold bg-emerald-50 text-emerald-700 px-3 py-1 rounded-full border border-emerald-200">
-            Peta unik selesai: {seenCount} (∞ Variasi)
+          <span className="text-xs font-bold bg-[#F6EFE2] text-[#786A5E] px-3 py-1 rounded-full border border-[#E5D7BF]">
+            Peta selesai: {seenCount}
           </span>
         </div>
 
-        {/* Papan Kebun Grid + Tracking Garis Putus-Putus */}
-        <div className="flex justify-center mb-5">
-          <div className="bg-emerald-200 p-2.5 sm:p-3 rounded-3xl border-4 border-emerald-300 shadow-inner">
+        {/* Papan Kebun Bergaya Buku Cerita + Tracking Garis Putus-Putus */}
+        <div className="flex justify-center mb-4">
+          <div className="bg-[#CFE3C7] p-2.5 sm:p-3 rounded-[26px] border-3 border-[#A7C79C] shadow-inner">
             <div className="relative">
-              {/* Garis Putus-Putus Tracking Rencana Langkah Kelinci */}
               {showPreview && preview.points.length > 1 && (
                 <svg
                   viewBox={`0 0 ${currentPuzzle.size * 100} ${currentPuzzle.size * 100}`}
@@ -589,16 +625,16 @@ export default function JalurLogika({
                     fill="none"
                     stroke={
                       preview.reachesGoal
-                        ? '#16a34a'
+                        ? '#3B774B'
                         : preview.blockedPos || preview.outOfBoundsAt
-                        ? '#ef4444'
-                        : '#6366f1'
+                        ? '#C25944'
+                        : '#5B9BD5'
                     }
                     strokeWidth="9"
                     strokeDasharray="13 11"
                     strokeLinecap="round"
                     strokeLinejoin="round"
-                    strokeOpacity="0.6"
+                    strokeOpacity="0.65"
                   />
                 </svg>
               )}
@@ -639,66 +675,78 @@ export default function JalurLogika({
 
                   const cellSize =
                     currentPuzzle.size === 4
-                      ? 'w-16 h-16 sm:w-20 sm:h-20 text-4xl sm:text-5xl'
-                      : 'w-13 h-13 sm:w-16 sm:h-16 text-3xl sm:text-4xl';
+                      ? 'w-16 h-16 sm:w-20 sm:h-20'
+                      : 'w-13 h-13 sm:w-16 sm:h-16';
+                  const spriteSize =
+                    currentPuzzle.size === 4
+                      ? 'w-12 h-12 sm:w-15 sm:h-15'
+                      : 'w-10 h-10 sm:w-12 sm:h-12';
 
                   return (
                     <div
                       key={cellKey}
                       className={`${cellSize} rounded-2xl flex items-center justify-center transition-all relative ${
                         isRabbit && isSolved
-                          ? 'bg-yellow-200 ring-4 ring-yellow-400 scale-105'
+                          ? 'bg-[#FDF2D0] ring-3 ring-[#E5A93B] scale-105'
                           : isBlockedHere
-                          ? 'bg-red-100 ring-3 ring-red-400'
+                          ? 'bg-[#FCECE8] ring-3 ring-[#D95D48]'
                           : isPreviewEnd && isGoal
-                          ? 'bg-emerald-100 ring-4 ring-emerald-400'
+                          ? 'bg-[#E2F3E5] ring-3 ring-[#48895A]'
                           : isPreviewEnd
-                          ? 'bg-indigo-100/90 ring-3 ring-indigo-400 ring-dashed'
+                          ? 'bg-[#E6F1F8] ring-3 ring-[#5B9BD5]'
                           : isVisited
-                          ? 'bg-lime-200'
+                          ? 'bg-[#E1F1D6]'
                           : stepNums
-                          ? 'bg-indigo-50/90'
+                          ? 'bg-[#EFF6FB]'
                           : isChecker
-                          ? 'bg-emerald-50'
-                          : 'bg-green-100/80'
+                          ? 'bg-[#FAF8F1]'
+                          : 'bg-[#EEF5E8]'
                       }`}
                     >
                       {obs && (
-                        <span className="select-none relative z-20">
-                          {OBSTACLE_EMOJIS[(r * 3 + c) % OBSTACLE_EMOJIS.length]}
-                        </span>
+                        <GameSpriteArt
+                          type={OBSTACLE_SPRITES[(r * 3 + c) % OBSTACLE_SPRITES.length]}
+                          className={`${spriteSize} relative z-20 select-none`}
+                        />
                       )}
 
                       {!obs && isGoal && !isRabbit && (
-                        <span className="animate-bounce select-none relative z-20">🥕</span>
+                        <GameSpriteArt
+                          type="carrot"
+                          className={`${spriteSize} relative z-20 select-none animate-storybook-breathe`}
+                        />
                       )}
 
                       {isRabbit && (
-                        <span
-                          className={`select-none relative z-20 transition-transform ${
-                            isCrashed ? 'animate-shake' : isSolved ? 'animate-bounce' : ''
+                        <div
+                          className={`relative z-20 select-none ${
+                            isCrashed ? 'animate-shake' : isSolved ? 'animate-mascot-jump' : ''
                           }`}
                         >
-                          {isSolved ? '🥳' : '🐰'}
-                        </span>
+                          <AvatarArt
+                            avatar="🐰"
+                            mood={isSolved ? 'celebrate' : 'normal'}
+                            className={spriteSize}
+                          />
+                        </div>
                       )}
 
                       {isPreviewEnd && !isRabbit && !isGoal && !obs && (
-                        <span className="select-none relative z-20 opacity-50 scale-90 animate-pulse">
-                          🐰
-                        </span>
+                        <div className="relative z-20 select-none opacity-55 scale-90">
+                          <AvatarArt avatar="🐰" className={spriteSize} />
+                        </div>
                       )}
 
                       {stepNums && !isPreviewEnd && !isRabbit && !isGoal && !obs && (
-                        <span className="relative z-20 w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-indigo-500 text-white text-xs sm:text-sm font-black flex items-center justify-center shadow-md border-2 border-white">
+                        <span className="relative z-20 w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-[#5B9BD5] text-white text-xs sm:text-sm font-black flex items-center justify-center shadow-sm border-2 border-[#FFFDF8]">
                           {latestStep}
                         </span>
                       )}
 
                       {stepNums && (isPreviewEnd || isRabbit || isGoal) && (
                         <span
-                          className={`absolute -top-1.5 -right-1.5 z-30 w-6 h-6 rounded-full text-white text-xs font-black flex items-center justify-center shadow border-2 border-white ${
-                            isGoal ? 'bg-emerald-500' : 'bg-indigo-600'
+                          className={`absolute -top-1.5 -right-1.5 z-30 w-6 h-6 rounded-full text-white text-xs font-black flex items-center justify-center shadow-sm border-2 border-[#FFFDF8] ${
+                            isGoal ? 'bg-[#48895A]' : 'bg-[#3D79B0]'
                           }`}
                         >
                           {latestStep}
@@ -707,7 +755,7 @@ export default function JalurLogika({
 
                       {(isBlockedHere || isOobHere) && (
                         <span
-                          className="absolute -bottom-1.5 -right-1.5 z-30 w-6 h-6 rounded-full bg-red-500 text-white text-xs font-black flex items-center justify-center shadow border-2 border-white"
+                          className="absolute -bottom-1.5 -right-1.5 z-30 w-6 h-6 rounded-full bg-[#D95D48] text-white text-xs font-black flex items-center justify-center shadow-sm border-2 border-[#FFFDF8]"
                           title="Langkah ini menabrak penghalang atau keluar pagar"
                         >
                           ✕
@@ -721,51 +769,54 @@ export default function JalurLogika({
           </div>
         </div>
 
+        {/* Status Tracking Singkat */}
         {showPreview && !feedback && (
           <div className="mb-3">
             {preview.reachesGoal ? (
-              <span className="inline-block bg-emerald-100 text-emerald-800 text-xs font-black px-3.5 py-1.5 rounded-full">
-                ✨ Jejak sudah sampai ke wortel! Tekan Jalankan Kelinci!
+              <span className="inline-block bg-[#E7F4EA] border border-[#B6DABF] text-[#2F6A40] text-xs font-black px-3.5 py-1.5 rounded-full">
+                Jejak sudah sampai ke wortel! Tekan Jalankan Kelinci.
               </span>
             ) : preview.blockedPos ? (
-              <span className="inline-block bg-red-100 text-red-700 text-xs font-black px-3.5 py-1.5 rounded-full">
-                ⚠️ Langkah ke-{preview.blockedPos.step} menabrak penghalang! Coba hapus & belokkan ya.
+              <span className="inline-block bg-[#FCECE8] border border-[#EAB6A9] text-[#B54C38] text-xs font-black px-3.5 py-1.5 rounded-full">
+                Langkah ke-{preview.blockedPos.step} menabrak penghalang. Coba hapus & belokkan.
               </span>
             ) : preview.outOfBoundsAt ? (
-              <span className="inline-block bg-red-100 text-red-700 text-xs font-black px-3.5 py-1.5 rounded-full">
-                ⚠️ Langkah ke-{preview.outOfBoundsAt.step} keluar pagar! Coba hapus & ganti arah ya.
+              <span className="inline-block bg-[#FCECE8] border border-[#EAB6A9] text-[#B54C38] text-xs font-black px-3.5 py-1.5 rounded-full">
+                Langkah ke-{preview.outOfBoundsAt.step} keluar pagar. Coba hapus & ganti arah.
               </span>
             ) : (
-              <span className="inline-block bg-indigo-50 text-indigo-700 text-xs font-bold px-3.5 py-1.5 rounded-full">
-                🐾 Lihat bayangan kelinci untuk tahu posisi langkahmu sekarang!
+              <span className="inline-block bg-[#EAF3FA] border border-[#C5DCEB] text-[#31689B] text-xs font-bold px-3.5 py-1.5 rounded-full">
+                Lihat bayangan kelinci untuk tahu posisi langkahmu sekarang.
               </span>
             )}
           </div>
         )}
 
         {feedback && (
-          <div className="bg-amber-50 border-2 border-amber-300 text-amber-800 font-bold text-sm px-4 py-2.5 rounded-2xl mb-4">
+          <div className="bg-[#FCF5E3] border-2 border-[#E9D7AC] text-[#8A5D12] font-bold text-sm px-4 py-2.5 rounded-2xl mb-4">
             {feedback}
           </div>
         )}
 
-        <div className="bg-gray-50 border-2 border-gray-200 rounded-2xl p-3 mb-5">
+        <div className="bg-[#FAF3E3] border-2 border-[#E8D9BE] rounded-2xl p-3 mb-5">
           <div className="flex items-center justify-between mb-2">
-            <span className="text-xs sm:text-sm font-extrabold text-gray-600">
+            <span className="text-xs sm:text-sm font-extrabold text-[#5E5044]">
               Urutan Langkah Kelinci ({commands.length}/{MAX_COMMANDS}):
             </span>
             {commands.length > 0 && !isRunning && !isSolved && (
               <div className="flex gap-1.5">
                 <button
+                  type="button"
                   onClick={handleRemoveLast}
-                  className="flex items-center gap-1 text-xs font-bold bg-amber-100 hover:bg-amber-200 text-amber-800 px-2.5 py-1 rounded-xl cursor-pointer"
+                  className="flex items-center gap-1 text-xs font-bold bg-[#FCF5E3] hover:bg-[#F5E8C7] text-[#8A5D12] border border-[#E5CFA0] px-2.5 py-1 rounded-xl cursor-pointer"
                   title="Hapus 1 langkah terakhir"
                 >
                   <Delete className="w-3.5 h-3.5" /> Hapus 1
                 </button>
                 <button
+                  type="button"
                   onClick={handleClearCommands}
-                  className="flex items-center gap-1 text-xs font-bold bg-red-100 hover:bg-red-200 text-red-700 px-2.5 py-1 rounded-xl cursor-pointer"
+                  className="flex items-center gap-1 text-xs font-bold bg-[#FCECE8] hover:bg-[#F7DCD5] text-[#B54C38] border border-[#EAB6A9] px-2.5 py-1 rounded-xl cursor-pointer"
                   title="Hapus semua langkah"
                 >
                   <Trash2 className="w-3.5 h-3.5" /> Ulangi
@@ -775,8 +826,8 @@ export default function JalurLogika({
           </div>
 
           {commands.length === 0 ? (
-            <p className="text-sm text-gray-400 font-semibold py-2">
-              Ketuk tombol panah di bawah untuk menyusun jalan...
+            <p className="text-sm text-[#9A8B7C] font-semibold py-2">
+              Ketuk tombol panah di bawah untuk menyusun jalan kelinci.
             </p>
           ) : (
             <div className="flex flex-wrap justify-center gap-2">
@@ -790,9 +841,9 @@ export default function JalurLogika({
                     disabled={isRunning || isSolved}
                     onClick={() => handleRemoveAt(idx)}
                     title="Ketuk untuk menghapus langkah ini"
-                    className={`w-11 h-11 rounded-xl flex items-center justify-center text-white font-black shadow transition-all cursor-pointer ${
+                    className={`w-11 h-11 rounded-xl flex items-center justify-center text-white font-black border-b-4 transition-all cursor-pointer ${
                       DIRECTIONS[dirId].color
-                    } ${isActive ? 'ring-4 ring-yellow-400 scale-115' : 'opacity-95 hover:opacity-100'}`}
+                    } ${isActive ? 'ring-3 ring-[#E5A93B] scale-110' : 'opacity-95 hover:opacity-100'}`}
                   >
                     <DirIcon className="w-6 h-6 stroke-[3]" />
                   </button>
@@ -809,7 +860,7 @@ export default function JalurLogika({
                 type="button"
                 disabled={isRunning}
                 onClick={() => handleAddCommand('UP')}
-                className="w-24 h-16 rounded-2xl bg-sky-500 hover:bg-sky-600 disabled:opacity-50 text-white font-black shadow-md border-b-4 border-sky-700 active:scale-95 flex flex-col items-center justify-center cursor-pointer"
+                className="w-24 h-16 rounded-2xl bg-[#5B9BD5] hover:bg-[#498AC6] disabled:opacity-50 text-white font-black border-b-[5px] border-[#3D79B0] active:translate-y-0.5 active:border-b-2 flex flex-col items-center justify-center cursor-pointer transition"
               >
                 <ArrowUp className="w-7 h-7 stroke-[3]" />
                 <span className="text-xs leading-none">Atas</span>
@@ -820,7 +871,7 @@ export default function JalurLogika({
                   type="button"
                   disabled={isRunning}
                   onClick={() => handleAddCommand('LEFT')}
-                  className="w-24 h-16 rounded-2xl bg-pink-500 hover:bg-pink-600 disabled:opacity-50 text-white font-black shadow-md border-b-4 border-pink-700 active:scale-95 flex flex-col items-center justify-center cursor-pointer"
+                  className="w-24 h-16 rounded-2xl bg-[#E87A64] hover:bg-[#DC6B55] disabled:opacity-50 text-white font-black border-b-[5px] border-[#C25944] active:translate-y-0.5 active:border-b-2 flex flex-col items-center justify-center cursor-pointer transition"
                 >
                   <ArrowLeft className="w-7 h-7 stroke-[3]" />
                   <span className="text-xs leading-none">Kiri</span>
@@ -830,7 +881,7 @@ export default function JalurLogika({
                   type="button"
                   disabled={isRunning}
                   onClick={() => handleAddCommand('DOWN')}
-                  className="w-24 h-16 rounded-2xl bg-amber-500 hover:bg-amber-600 disabled:opacity-50 text-white font-black shadow-md border-b-4 border-amber-700 active:scale-95 flex flex-col items-center justify-center cursor-pointer"
+                  className="w-24 h-16 rounded-2xl bg-[#E5A93B] hover:bg-[#D79B2D] disabled:opacity-50 text-white font-black border-b-[5px] border-[#BC821F] active:translate-y-0.5 active:border-b-2 flex flex-col items-center justify-center cursor-pointer transition"
                 >
                   <ArrowDown className="w-7 h-7 stroke-[3]" />
                   <span className="text-xs leading-none">Bawah</span>
@@ -840,7 +891,7 @@ export default function JalurLogika({
                   type="button"
                   disabled={isRunning}
                   onClick={() => handleAddCommand('RIGHT')}
-                  className="w-24 h-16 rounded-2xl bg-emerald-500 hover:bg-emerald-600 disabled:opacity-50 text-white font-black shadow-md border-b-4 border-emerald-700 active:scale-95 flex flex-col items-center justify-center cursor-pointer"
+                  className="w-24 h-16 rounded-2xl bg-[#67AE7A] hover:bg-[#589E6B] disabled:opacity-50 text-white font-black border-b-[5px] border-[#48895A] active:translate-y-0.5 active:border-b-2 flex flex-col items-center justify-center cursor-pointer transition"
                 >
                   <ArrowRight className="w-7 h-7 stroke-[3]" />
                   <span className="text-xs leading-none">Kanan</span>
@@ -852,22 +903,26 @@ export default function JalurLogika({
               type="button"
               disabled={isRunning}
               onClick={handleRun}
-              className="w-full py-4 rounded-2xl bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white text-xl sm:text-2xl font-black shadow-lg border-b-4 border-indigo-800 active:scale-95 transition flex items-center justify-center gap-2 cursor-pointer"
+              className="w-full py-4 rounded-2xl bg-[#9477C2] hover:bg-[#8264B3] disabled:opacity-50 text-white text-xl sm:text-2xl font-black border-b-[5px] border-[#70549E] active:translate-y-0.5 active:border-b-2 transition flex items-center justify-center gap-2 cursor-pointer"
             >
               <Play className="w-6 h-6 fill-white" />
-              {isRunning ? 'Kelinci Sedang Jalan...' : 'Jalankan Kelinci! 🐰'}
+              {isRunning ? 'Kelinci Sedang Jalan...' : 'Jalankan Kelinci'}
             </button>
           </div>
         ) : (
           <div className="space-y-4">
-            <div className="text-2xl sm:text-3xl font-black text-green-600">
-              ✨ Horeee! Kelinci Dapat Wortel! 🥕 ✨
+            <div className="inline-block bg-[#E7F4EA] border-2 border-[#B6DABF] text-[#2F6A40] px-6 py-2 rounded-2xl text-xl sm:text-2xl font-black">
+              Hore! Kelinci berhasil dapat wortel!
             </div>
             <button
+              type="button"
               onClick={handleNext}
-              className="w-full py-5 rounded-2xl bg-green-500 hover:bg-green-600 text-white text-2xl font-black shadow-lg border-b-4 border-green-700 active:scale-95 transition cursor-pointer"
+              className="w-full py-4.5 rounded-2xl bg-[#67AE7A] hover:bg-[#589E6B] text-white text-xl sm:text-2xl font-black border-b-[5px] border-[#48895A] active:translate-y-0.5 active:border-b-2 transition flex items-center justify-center gap-2 cursor-pointer"
             >
-              {currentIndex + 1 < TOTAL_QUESTIONS ? 'Soal Berikutnya ➡️' : 'Lihat Hadiah 🎁'}
+              <span>
+                {currentIndex + 1 < TOTAL_QUESTIONS ? 'Soal Berikutnya' : 'Lihat Hadiah'}
+              </span>
+              <ArrowRight className="w-6 h-6" />
             </button>
           </div>
         )}
