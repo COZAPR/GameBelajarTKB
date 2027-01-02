@@ -92,7 +92,11 @@ const CANVAS_SIZE = 360;
 const SKEL_SCALE = 4;
 const SKEL_SIZE = CANVAS_SIZE / SKEL_SCALE; // 90x90 untuk thinning cepat & presisi
 const TOTAL_QUESTIONS = 5;
-const HIT_RADIUS = 20;
+
+// Kuas berdiameter 28px (jari-jari 14px), sedangkan HIT_RADIUS 11.5px (< 14px)
+// sehingga titik MUSTAHIL berubah hijau sebelum warna krayon benar-benar menutupinya
+const BRUSH_WIDTH = 28;
+const HIT_RADIUS = 11.5;
 
 const NEIGHBOR_OFFSETS = [
   [-1, -1], [0, -1], [1, -1],
@@ -261,7 +265,6 @@ function buildCheckpointsForChar(text) {
 
   thinZhangSuen(grid, SKEL_SIZE, SKEL_SIZE);
 
-  // Kumpulkan seluruh titik garis tengah beserta derajat tetangganya
   const pixelMap = new Map();
   for (let y = 1; y < SKEL_SIZE - 1; y++) {
     for (let x = 1; x < SKEL_SIZE - 1; x++) {
@@ -276,7 +279,7 @@ function buildCheckpointsForChar(text) {
     }
   }
 
-  // Telusuri garis tengah secara berurutan (DFS) mulai dari ujung guratan agar jarak titik merata
+  // Telusuri garis tengah secara berurutan (DFS) mulai dari ujung guratan
   const startOrder = Array.from(pixelMap.values()).sort((a, b) => a.deg - b.deg);
   const visited = new Set();
   const ordered = [];
@@ -300,9 +303,9 @@ function buildCheckpointsForChar(text) {
     }
   }
 
-  const minDist = text.length >= 2 ? 25 : 29;
+  const minDist = text.length >= 2 ? 20 : 22;
   const minDistSq = minDist * minDist;
-  const tipMinDistSq = (minDist * 0.58) * (minDist * 0.58);
+  const endpointMinDistSq = (minDist * 0.65) * (minDist * 0.65);
   const picked = [];
 
   const isFarEnough = (cx, cy, thresholdSq) => {
@@ -314,22 +317,21 @@ function buildCheckpointsForChar(text) {
     return true;
   };
 
-  // Ambil titik berjarak rata sepanjang 1 garis tengah
+  // Tahap 1: Pasang titik di semua ujung guratan (deg 0 atau 1) lebih dulu agar ujung huruf selalu penuh
   for (const node of ordered) {
+    if (node.deg > 1) continue;
     const cx = node.x * SKEL_SCALE + SKEL_SCALE / 2;
     const cy = node.y * SKEL_SCALE + SKEL_SCALE / 2;
-
-    if (node.deg === 0 || isFarEnough(cx, cy, minDistSq)) {
+    if (node.deg === 0 || isFarEnough(cx, cy, endpointMinDistSq)) {
       picked.push({ id: picked.length, x: cx, y: cy });
     }
   }
 
-  // Pastikan ujung guratan (misal ujung angka 5 atau huruf E) selalu kebagian titik
+  // Tahap 2: Isi sisa garis tengah huruf/angka dengan jarak merata
   for (const node of ordered) {
-    if (node.deg !== 1) continue;
     const cx = node.x * SKEL_SCALE + SKEL_SCALE / 2;
     const cy = node.y * SKEL_SCALE + SKEL_SCALE / 2;
-    if (isFarEnough(cx, cy, tipMinDistSq)) {
+    if (isFarEnough(cx, cy, minDistSq)) {
       picked.push({ id: picked.length, x: cx, y: cy });
     }
   }
@@ -383,8 +385,13 @@ function drawGuideLayer(canvas, text) {
   ctx.restore();
 }
 
-export default function LatihanMenulis({ onBack, onComplete }) {
-  const [level, setLevel] = useState(1);
+export default function LatihanMenulis({
+  initialLevel = 1,
+  onBack,
+  onChangeLevel,
+  onComplete,
+}) {
+  const level = initialLevel;
   const [items, setItems] = useState([]);
   const [currentIndex, setCurrentIndex] = useState(0);
   const [brushId, setBrushId] = useState('rainbow');
@@ -510,7 +517,7 @@ export default function LatihanMenulis({ onBack, onComplete }) {
       const nextCoveredArr = Array.from(coveredSetRef.current);
       setCoveredIds(nextCoveredArr);
 
-      // Wajib 100% semua titik tengah berubah hijau sebelum selesai
+      // Wajib 100% semua titik tengah benar-benar tertutupi warna sebelum selesai
       if (nextCoveredArr.length >= pts.length) {
         isDoneRef.current = true;
         isDrawingRef.current = false;
@@ -539,7 +546,7 @@ export default function LatihanMenulis({ onBack, onComplete }) {
     if (ctx) {
       ctx.fillStyle = getStrokeStyle();
       ctx.beginPath();
-      ctx.arc(pt.x, pt.y, 12, 0, Math.PI * 2);
+      ctx.arc(pt.x, pt.y, BRUSH_WIDTH / 2, 0, Math.PI * 2);
       ctx.fill();
     }
 
@@ -556,7 +563,7 @@ export default function LatihanMenulis({ onBack, onComplete }) {
     const ctx = drawCanvasRef.current?.getContext('2d');
     if (ctx) {
       ctx.strokeStyle = getStrokeStyle();
-      ctx.lineWidth = 24;
+      ctx.lineWidth = BRUSH_WIDTH;
       ctx.lineCap = 'round';
       ctx.lineJoin = 'round';
       ctx.beginPath();
@@ -622,16 +629,24 @@ export default function LatihanMenulis({ onBack, onComplete }) {
           </div>
         )}
 
-        <div className="flex gap-3 justify-center">
+        <div className="flex flex-wrap gap-3 justify-center">
           <button
             onClick={onBack}
-            className="px-6 py-4 rounded-2xl bg-gray-200 hover:bg-gray-300 font-bold text-gray-700 text-lg cursor-pointer"
+            className="px-5 py-3.5 rounded-2xl bg-gray-200 hover:bg-gray-300 font-bold text-gray-700 text-base cursor-pointer"
           >
             Menu Utama
           </button>
+          {onChangeLevel && (
+            <button
+              onClick={onChangeLevel}
+              className="px-5 py-3.5 rounded-2xl bg-amber-100 hover:bg-amber-200 font-bold text-amber-800 text-base cursor-pointer"
+            >
+              Ganti Level
+            </button>
+          )}
           <button
             onClick={() => startRound(level)}
-            className="px-6 py-4 rounded-2xl bg-green-500 hover:bg-green-600 text-white font-bold text-lg flex items-center gap-2 shadow-lg cursor-pointer"
+            className="px-6 py-3.5 rounded-2xl bg-green-500 hover:bg-green-600 text-white font-bold text-base flex items-center gap-2 shadow-lg cursor-pointer"
           >
             <RotateCcw className="w-5 h-5" /> Main Lagi
           </button>
@@ -649,7 +664,7 @@ export default function LatihanMenulis({ onBack, onComplete }) {
 
   return (
     <div className="max-w-xl mx-auto">
-      <div className="flex items-center justify-between mb-4">
+      <div className="flex items-center justify-between gap-2 mb-4">
         <button
           onClick={() => {
             playSfx('click');
@@ -660,27 +675,21 @@ export default function LatihanMenulis({ onBack, onComplete }) {
           <ArrowLeft className="w-5 h-5" /> Kembali
         </button>
 
-        <div className="flex bg-white p-1 rounded-2xl shadow">
-          {[
-            { id: 1, label: 'Level 1 (A–Z, 1–10)' },
-            { id: 2, label: 'Level 2 (a–z, 11–20)' },
-          ].map((lv) => (
-            <button
-              key={lv.id}
-              onClick={() => {
-                playSfx('click');
-                setLevel(lv.id);
-              }}
-              className={`px-2.5 sm:px-3.5 py-1.5 rounded-xl font-bold text-xs sm:text-sm transition cursor-pointer ${
-                level === lv.id
-                  ? 'bg-teal-500 text-white shadow'
-                  : 'text-gray-600 hover:bg-teal-50'
-              }`}
-            >
-              {lv.label}
-            </button>
-          ))}
-        </div>
+        {/* Penanda Level Aktif (Ketuk untuk Ganti Level) */}
+        <button
+          type="button"
+          onClick={() => onChangeLevel?.()}
+          title="Ketuk untuk ganti level"
+          className={`flex items-center gap-1.5 px-3.5 py-2 rounded-2xl shadow font-extrabold text-xs sm:text-sm transition active:scale-95 cursor-pointer border-2 ${
+            level === 1
+              ? 'bg-emerald-50 border-emerald-300 text-emerald-700 hover:bg-emerald-100'
+              : 'bg-rose-50 border-rose-300 text-rose-700 hover:bg-rose-100'
+          }`}
+        >
+          <span>{level === 1 ? '🌱' : '🔥'}</span>
+          <span>Level {level} ({level === 1 ? 'Mudah' : 'Sulit'})</span>
+          <span className="underline opacity-75 ml-0.5">Ganti</span>
+        </button>
 
         <div className="bg-white px-4 py-2 rounded-2xl shadow font-extrabold text-teal-600">
           {currentIndex + 1} / {TOTAL_QUESTIONS}

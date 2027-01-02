@@ -119,8 +119,13 @@ function buildRoundTargets(level) {
   return shuffleArray(picked);
 }
 
-export default function TangkapBalon({ onBack, onComplete }) {
-  const [level, setLevel] = useState(1);
+export default function TangkapBalon({
+  initialLevel = 1,
+  onBack,
+  onChangeLevel,
+  onComplete,
+}) {
+  const level = initialLevel;
   const [targets, setTargets] = useState([]);
   const [currentIndex, setCurrentIndex] = useState(0);
   const [caughtCount, setCaughtCount] = useState(0);
@@ -137,7 +142,7 @@ export default function TangkapBalon({ onBack, onComplete }) {
   const caughtRef = useRef(0);
   const transitioningRef = useRef(false);
   const targetRef = useRef(null);
-  const levelRef = useRef(1);
+  const levelRef = useRef(level);
   const currentIndexRef = useRef(0);
   const targetsRef = useRef([]);
   const onCompleteRef = useRef(onComplete);
@@ -410,16 +415,30 @@ export default function TangkapBalon({ onBack, onComplete }) {
           </div>
         )}
 
-        <div className="flex gap-3 justify-center">
+        <div className="flex flex-wrap gap-3 justify-center">
           <button
-            onClick={onBack}
-            className="px-6 py-4 rounded-2xl bg-gray-200 hover:bg-gray-300 font-bold text-gray-700 text-lg cursor-pointer"
+            onClick={() => {
+              clearPendingTimeout();
+              onBack();
+            }}
+            className="px-5 py-3.5 rounded-2xl bg-gray-200 hover:bg-gray-300 font-bold text-gray-700 text-base cursor-pointer"
           >
             Menu Utama
           </button>
+          {onChangeLevel && (
+            <button
+              onClick={() => {
+                clearPendingTimeout();
+                onChangeLevel();
+              }}
+              className="px-5 py-3.5 rounded-2xl bg-amber-100 hover:bg-amber-200 font-bold text-amber-800 text-base cursor-pointer"
+            >
+              Ganti Level
+            </button>
+          )}
           <button
             onClick={() => startRound(level)}
-            className="px-6 py-4 rounded-2xl bg-green-500 hover:bg-green-600 text-white font-bold text-lg flex items-center gap-2 shadow-lg cursor-pointer"
+            className="px-6 py-3.5 rounded-2xl bg-green-500 hover:bg-green-600 text-white font-bold text-base flex items-center gap-2 shadow-lg cursor-pointer"
           >
             <RotateCcw className="w-5 h-5" /> Main Lagi
           </button>
@@ -433,7 +452,7 @@ export default function TangkapBalon({ onBack, onComplete }) {
 
   return (
     <div className="max-w-2xl mx-auto">
-      <div className="flex items-center justify-between mb-4">
+      <div className="flex items-center justify-between gap-2 mb-4">
         <button
           onClick={() => {
             clearPendingTimeout();
@@ -445,27 +464,24 @@ export default function TangkapBalon({ onBack, onComplete }) {
           <ArrowLeft className="w-5 h-5" /> Kembali
         </button>
 
-        <div className="flex bg-white p-1 rounded-2xl shadow">
-          {[
-            { id: 1, label: 'Level 1 (Santai)' },
-            { id: 2, label: 'Level 2 (Cepat)' },
-          ].map((lv) => (
-            <button
-              key={lv.id}
-              onClick={() => {
-                playSfx('click');
-                setLevel(lv.id);
-              }}
-              className={`px-3 sm:px-4 py-1.5 rounded-xl font-bold text-xs sm:text-sm transition cursor-pointer ${
-                level === lv.id
-                  ? 'bg-purple-500 text-white shadow'
-                  : 'text-gray-600 hover:bg-purple-50'
-              }`}
-            >
-              {lv.label}
-            </button>
-          ))}
-        </div>
+        {/* Penanda Level Aktif (Ketuk untuk Ganti Level) */}
+        <button
+          type="button"
+          onClick={() => {
+            clearPendingTimeout();
+            onChangeLevel?.();
+          }}
+          title="Ketuk untuk ganti level"
+          className={`flex items-center gap-1.5 px-3.5 py-2 rounded-2xl shadow font-extrabold text-xs sm:text-sm transition active:scale-95 cursor-pointer border-2 ${
+            level === 1
+              ? 'bg-emerald-50 border-emerald-300 text-emerald-700 hover:bg-emerald-100'
+              : 'bg-rose-50 border-rose-300 text-rose-700 hover:bg-rose-100'
+          }`}
+        >
+          <span>{level === 1 ? '🌱' : '🔥'}</span>
+          <span>Level {level} ({level === 1 ? 'Mudah' : 'Sulit'})</span>
+          <span className="underline opacity-75 ml-0.5">Ganti</span>
+        </button>
 
         <div className="bg-white px-4 py-2 rounded-2xl shadow font-extrabold text-purple-600">
           {currentIndex + 1} / {TOTAL_QUESTIONS}

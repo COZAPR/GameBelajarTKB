@@ -17,6 +17,7 @@ import {
   Mic,
   Shuffle,
   Palette,
+  ArrowLeft,
 } from 'lucide-react';
 import {
   BGM_TRACKS,
@@ -66,6 +67,16 @@ const GAME_MODULES = [
     badge: 'Membaca',
     color: 'from-pink-400 via-rose-400 to-rose-500 border-rose-700',
     ready: true,
+    levels: {
+      1: {
+        subtitle: '2 Suku Kata',
+        detail: 'Kata sederhana seperti apel, bola, buku, dan roti',
+      },
+      2: {
+        subtitle: '3 Suku Kata',
+        detail: 'Kata lebih panjang seperti sepatu, kelinci, dan pesawat',
+      },
+    },
   },
   {
     id: 'hitung',
@@ -75,6 +86,16 @@ const GAME_MODULES = [
     badge: 'Berhitung',
     color: 'from-sky-400 via-blue-400 to-blue-500 border-blue-700',
     ready: true,
+    levels: {
+      1: {
+        subtitle: 'Angka 1 – 10',
+        detail: 'Penjumlahan & pengurangan dasar dengan bantuan gambar',
+      },
+      2: {
+        subtitle: 'Angka 1 – 20',
+        detail: 'Hitungan angka lebih besar untuk tantangan ekstra',
+      },
+    },
   },
   {
     id: 'pola',
@@ -84,6 +105,16 @@ const GAME_MODULES = [
     badge: 'Pola & Fokus',
     color: 'from-amber-400 via-orange-400 to-orange-500 border-orange-700',
     ready: true,
+    levels: {
+      1: {
+        subtitle: 'Pola Dasar',
+        detail: 'Pola selang-seling, berpasangan & cari 1 gambar beda',
+      },
+      2: {
+        subtitle: 'Pola Lanjutan',
+        detail: 'Pola 3 gambar, isi bagian tengah & beda kelompok',
+      },
+    },
   },
   {
     id: 'logika',
@@ -93,6 +124,16 @@ const GAME_MODULES = [
     badge: 'Pre-Coding',
     color: 'from-emerald-400 via-green-400 to-green-500 border-green-700',
     ready: true,
+    levels: {
+      1: {
+        subtitle: 'Papan 4 × 4',
+        detail: 'Jalur pendek dengan sedikit rintangan untuk pemula',
+      },
+      2: {
+        subtitle: 'Papan 5 × 5',
+        detail: 'Papan lebih luas dengan jalur berbelok & lebih seru',
+      },
+    },
   },
   {
     id: 'motorik',
@@ -102,6 +143,16 @@ const GAME_MODULES = [
     badge: 'Motorik',
     color: 'from-violet-400 via-purple-400 to-purple-500 border-purple-700',
     ready: true,
+    levels: {
+      1: {
+        subtitle: 'Gerakan Santai',
+        detail: 'Huruf besar A–Z, angka 1–20 & suku kata dasar',
+      },
+      2: {
+        subtitle: 'Gerakan Cepat',
+        detail: 'Huruf kecil a–z, angka 11–30 & balon lebih cepat',
+      },
+    },
   },
   {
     id: 'tulis',
@@ -111,6 +162,16 @@ const GAME_MODULES = [
     badge: 'Menulis',
     color: 'from-teal-400 via-cyan-400 to-cyan-500 border-cyan-700',
     ready: true,
+    levels: {
+      1: {
+        subtitle: 'Huruf Besar & 1–10',
+        detail: 'Menebalkan huruf kapital A–Z dan angka 1 sampai 10',
+      },
+      2: {
+        subtitle: 'Huruf Kecil & 11–20',
+        detail: 'Menebalkan huruf kecil a–z dan angka 11 sampai 20',
+      },
+    },
   },
 ];
 
@@ -152,6 +213,7 @@ function getRankInfo(stars) {
 
 export default function App() {
   const [activeGame, setActiveGame] = useState(null);
+  const [selectedLevel, setSelectedLevel] = useState(null);
   const [audioSettings, setAudioSettings] = useState(() => getAudioSettings());
   const [browserVoices, setBrowserVoices] = useState([]);
   const [activeProfile, setActiveProfile] = useState(() => getSavedProfile());
@@ -199,7 +261,6 @@ export default function App() {
     };
   }, []);
 
-  // Sinkronisasi bintang, stiker, papan tempel, & riwayat anti-ulang Firebase secara real-time
   useEffect(() => {
     if (!activeProfile?.id) {
       const guestData = loadCachedProgress('guest');
@@ -232,6 +293,13 @@ export default function App() {
   const handleBackToMenu = useCallback(() => {
     stopCurrentSpeech();
     setActiveGame(null);
+    setSelectedLevel(null);
+  }, []);
+
+  const handleChangeLevel = useCallback(() => {
+    stopCurrentSpeech();
+    playSfx('click');
+    setSelectedLevel(null);
   }, []);
 
   const handleMascotTap = () => {
@@ -256,6 +324,13 @@ export default function App() {
     stopCurrentSpeech();
     playSfx('click');
     setActiveGame(mod.id);
+    setSelectedLevel(null);
+  };
+
+  const handleSelectLevel = (lv) => {
+    ensureBgmStarted();
+    playSfx('click');
+    setSelectedLevel(lv);
   };
 
   const handleGameComplete = (starsEarned) => {
@@ -321,6 +396,7 @@ export default function App() {
     setHistoryProfile(null, null);
     setActiveProfile(null);
     setActiveGame(null);
+    setSelectedLevel(null);
     setProfileInfo('Profil keluar. Masukkan nama & PIN lain untuk berganti akun.');
     setShowProfileModal(true);
   };
@@ -333,6 +409,8 @@ export default function App() {
 
   const currentTrackObj =
     BGM_TRACKS.find((t) => t.id === audioSettings.activeBgmTrack) || BGM_TRACKS[0];
+
+  const activeModuleObj = GAME_MODULES.find((m) => m.id === activeGame) || null;
 
   return (
     <div className="relative min-h-screen bg-gradient-to-b from-sky-200 via-indigo-50 to-amber-100 p-3 sm:p-6 flex flex-col overflow-hidden">
@@ -494,34 +572,145 @@ export default function App() {
 
       {/* Konten Utama */}
       <main className="relative z-10 max-w-4xl w-full mx-auto flex-1">
-        {activeGame === 'baca' ? (
+        {activeGame && selectedLevel === null && activeModuleObj ? (
+          /* Layar Pemilihan Level Besar di Awal Permainan */
+          <div className="max-w-2xl mx-auto">
+            <div className="mb-4">
+              <button
+                type="button"
+                onClick={() => {
+                  playSfx('click');
+                  handleBackToMenu();
+                }}
+                className="flex items-center gap-2 bg-white px-4 py-2.5 rounded-2xl shadow font-bold text-gray-700 hover:bg-gray-50 cursor-pointer"
+              >
+                <ArrowLeft className="w-5 h-5" /> Kembali ke Menu
+              </button>
+            </div>
+
+            <div className="bg-white/95 backdrop-blur rounded-3xl shadow-xl p-6 sm:p-8 text-center border-4 border-indigo-200">
+              <div className="text-7xl sm:text-8xl mb-3 animate-float-slow select-none">
+                {activeModuleObj.emoji}
+              </div>
+              <span className="inline-block bg-indigo-100 text-indigo-700 text-xs font-black px-3.5 py-1 rounded-full mb-2">
+                {activeModuleObj.badge}
+              </span>
+              <h2 className="text-3xl sm:text-4xl font-black text-indigo-900 mb-1">
+                {activeModuleObj.title}
+              </h2>
+              <p className="text-gray-600 font-bold text-base sm:text-lg mb-7">
+                Pilih level permainan dulu yuk!
+              </p>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 sm:gap-5">
+                {/* Kartu Level 1 (Mudah) */}
+                <button
+                  type="button"
+                  onClick={() => handleSelectLevel(1)}
+                  className="group text-left p-6 rounded-3xl bg-gradient-to-br from-emerald-400 via-green-400 to-emerald-500 text-white shadow-xl border-b-[6px] border-emerald-700 hover:-translate-y-1.5 hover:shadow-2xl active:translate-y-1 active:border-b-2 transition-all cursor-pointer relative overflow-hidden"
+                >
+                  <div className="absolute -right-5 -top-5 w-24 h-24 rounded-full bg-white/15 pointer-events-none group-hover:scale-125 transition-transform" />
+
+                  <div className="flex items-center justify-between mb-3 relative z-10">
+                    <span className="text-5xl drop-shadow-sm">🌱</span>
+                    <span className="bg-white text-emerald-700 px-3.5 py-1 rounded-full text-xs font-black tracking-wide shadow-sm">
+                      MUDAH
+                    </span>
+                  </div>
+
+                  <h3 className="text-3xl font-black mb-1 relative z-10 drop-shadow-sm">
+                    Level 1
+                  </h3>
+                  <p className="text-emerald-50 font-black text-base mb-1.5 relative z-10">
+                    {activeModuleObj.levels[1].subtitle}
+                  </p>
+                  <p className="text-white/90 text-sm font-semibold mb-5 relative z-10">
+                    {activeModuleObj.levels[1].detail}
+                  </p>
+
+                  <div className="inline-flex items-center gap-1.5 bg-white text-emerald-700 px-5 py-2 rounded-full text-sm font-black shadow group-hover:scale-105 transition-transform relative z-10">
+                    <Play className="w-4 h-4 fill-current" /> MULAI MUDAH
+                  </div>
+                </button>
+
+                {/* Kartu Level 2 (Sulit) */}
+                <button
+                  type="button"
+                  onClick={() => handleSelectLevel(2)}
+                  className="group text-left p-6 rounded-3xl bg-gradient-to-br from-amber-400 via-orange-500 to-rose-500 text-white shadow-xl border-b-[6px] border-rose-700 hover:-translate-y-1.5 hover:shadow-2xl active:translate-y-1 active:border-b-2 transition-all cursor-pointer relative overflow-hidden"
+                >
+                  <div className="absolute -right-5 -top-5 w-24 h-24 rounded-full bg-white/15 pointer-events-none group-hover:scale-125 transition-transform" />
+
+                  <div className="flex items-center justify-between mb-3 relative z-10">
+                    <span className="text-5xl drop-shadow-sm">🔥</span>
+                    <span className="bg-white text-rose-600 px-3.5 py-1 rounded-full text-xs font-black tracking-wide shadow-sm">
+                      SULIT
+                    </span>
+                  </div>
+
+                  <h3 className="text-3xl font-black mb-1 relative z-10 drop-shadow-sm">
+                    Level 2
+                  </h3>
+                  <p className="text-amber-50 font-black text-base mb-1.5 relative z-10">
+                    {activeModuleObj.levels[2].subtitle}
+                  </p>
+                  <p className="text-white/90 text-sm font-semibold mb-5 relative z-10">
+                    {activeModuleObj.levels[2].detail}
+                  </p>
+
+                  <div className="inline-flex items-center gap-1.5 bg-white text-rose-600 px-5 py-2 rounded-full text-sm font-black shadow group-hover:scale-105 transition-transform relative z-10">
+                    <Play className="w-4 h-4 fill-current" /> MULAI SULIT
+                  </div>
+                </button>
+              </div>
+            </div>
+          </div>
+        ) : activeGame === 'baca' ? (
           <BacaSukuKata
+            key={`baca-${selectedLevel}`}
+            initialLevel={selectedLevel}
             onBack={handleBackToMenu}
+            onChangeLevel={handleChangeLevel}
             onComplete={handleGameComplete}
           />
         ) : activeGame === 'hitung' ? (
           <HitungSeru
+            key={`hitung-${selectedLevel}`}
+            initialLevel={selectedLevel}
             onBack={handleBackToMenu}
+            onChangeLevel={handleChangeLevel}
             onComplete={handleGameComplete}
           />
         ) : activeGame === 'pola' ? (
           <TebakPola
+            key={`pola-${selectedLevel}`}
+            initialLevel={selectedLevel}
             onBack={handleBackToMenu}
+            onChangeLevel={handleChangeLevel}
             onComplete={handleGameComplete}
           />
         ) : activeGame === 'logika' ? (
           <JalurLogika
+            key={`logika-${selectedLevel}`}
+            initialLevel={selectedLevel}
             onBack={handleBackToMenu}
+            onChangeLevel={handleChangeLevel}
             onComplete={handleGameComplete}
           />
         ) : activeGame === 'motorik' ? (
           <TangkapBalon
+            key={`motorik-${selectedLevel}`}
+            initialLevel={selectedLevel}
             onBack={handleBackToMenu}
+            onChangeLevel={handleChangeLevel}
             onComplete={handleGameComplete}
           />
         ) : activeGame === 'tulis' ? (
           <LatihanMenulis
+            key={`tulis-${selectedLevel}`}
+            initialLevel={selectedLevel}
             onBack={handleBackToMenu}
+            onChangeLevel={handleChangeLevel}
             onComplete={handleGameComplete}
           />
         ) : (

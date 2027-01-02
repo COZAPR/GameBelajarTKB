@@ -37,20 +37,17 @@ function buildEquationPools(level) {
   const subPool = [];
 
   if (level === 1) {
-    // 45 soal penjumlahan unik (hasil 2–10)
     for (let a = 1; a <= 9; a++) {
       for (let b = 1; b <= 10 - a; b++) {
         addPool.push({ id: `add_${a}_${b}`, type: 'add', a, b, answer: a + b });
       }
     }
-    // 45 soal pengurangan unik (bilangan 2–10, hasil 1–9)
     for (let a = 2; a <= 10; a++) {
       for (let b = 1; b < a; b++) {
         subPool.push({ id: `sub_${a}_${b}`, type: 'sub', a, b, answer: a - b });
       }
     }
   } else {
-    // 83 soal penjumlahan unik (hasil 11–20)
     for (let a = 2; a <= 12; a++) {
       for (let b = 2; b <= 12; b++) {
         const sum = a + b;
@@ -59,7 +56,6 @@ function buildEquationPools(level) {
         }
       }
     }
-    // 89 soal pengurangan unik (bilangan 11–20, dikurangi 2–10)
     for (let a = 11; a <= 20; a++) {
       for (let b = 2; b <= 10; b++) {
         const diff = a - b;
@@ -112,7 +108,6 @@ function buildRound(level) {
   const unseenAdd = shuffleArray(addPool.filter((q) => !seenSet.has(q.id)));
   const unseenSub = shuffleArray(subPool.filter((q) => !seenSet.has(q.id)));
 
-  // Seimbangkan penjumlahan dan pengurangan (3+2 atau 2+3) dari soal yang belum pernah dimainkan
   const targetAdd = Math.random() > 0.5 ? 3 : 2;
   const targetSub = TOTAL_QUESTIONS - targetAdd;
 
@@ -121,7 +116,6 @@ function buildRound(level) {
     ...unseenSub.slice(0, targetSub),
   ];
 
-  // Jika salah satu jenis habis lebih dulu, isi dulu dari jenis lain yang masih baru
   if (picked.length < TOTAL_QUESTIONS) {
     const pickedIds = new Set(picked.map((q) => q.id));
     const remainingUnseen = shuffleArray(
@@ -130,7 +124,6 @@ function buildRound(level) {
     picked = [...picked, ...remainingUnseen.slice(0, TOTAL_QUESTIONS - picked.length)];
   }
 
-  // Jika seluruh soal baru sudah hampir habis, lengkapi dari sisa bank soal
   if (picked.length < TOTAL_QUESTIONS) {
     const pickedIds = new Set(picked.map((q) => q.id));
     const fallbackPool = shuffleArray(
@@ -148,8 +141,13 @@ function buildRound(level) {
   }));
 }
 
-export default function HitungSeru({ onBack, onComplete }) {
-  const [level, setLevel] = useState(1);
+export default function HitungSeru({
+  initialLevel = 1,
+  onBack,
+  onChangeLevel,
+  onComplete,
+}) {
+  const level = initialLevel;
   const [questions, setQuestions] = useState([]);
   const [currentIndex, setCurrentIndex] = useState(0);
   const [countedKeys, setCountedKeys] = useState([]);
@@ -262,16 +260,24 @@ export default function HitungSeru({ onBack, onComplete }) {
           </div>
         )}
 
-        <div className="flex gap-3 justify-center">
+        <div className="flex flex-wrap gap-3 justify-center">
           <button
             onClick={onBack}
-            className="px-6 py-4 rounded-2xl bg-gray-200 hover:bg-gray-300 font-bold text-gray-700 text-lg cursor-pointer"
+            className="px-5 py-3.5 rounded-2xl bg-gray-200 hover:bg-gray-300 font-bold text-gray-700 text-base cursor-pointer"
           >
             Menu Utama
           </button>
+          {onChangeLevel && (
+            <button
+              onClick={onChangeLevel}
+              className="px-5 py-3.5 rounded-2xl bg-amber-100 hover:bg-amber-200 font-bold text-amber-800 text-base cursor-pointer"
+            >
+              Ganti Level
+            </button>
+          )}
           <button
             onClick={() => startRound(level)}
-            className="px-6 py-4 rounded-2xl bg-green-500 hover:bg-green-600 text-white font-bold text-lg flex items-center gap-2 shadow-lg cursor-pointer"
+            className="px-6 py-3.5 rounded-2xl bg-green-500 hover:bg-green-600 text-white font-bold text-base flex items-center gap-2 shadow-lg cursor-pointer"
           >
             <RotateCcw className="w-5 h-5" /> Main Lagi
           </button>
@@ -290,7 +296,7 @@ export default function HitungSeru({ onBack, onComplete }) {
 
   return (
     <div className="max-w-2xl mx-auto">
-      <div className="flex items-center justify-between mb-4">
+      <div className="flex items-center justify-between gap-2 mb-4">
         <button
           onClick={() => {
             playSfx('click');
@@ -301,27 +307,21 @@ export default function HitungSeru({ onBack, onComplete }) {
           <ArrowLeft className="w-5 h-5" /> Kembali
         </button>
 
-        <div className="flex bg-white p-1 rounded-2xl shadow">
-          {[
-            { id: 1, label: 'Level 1 (1–10)' },
-            { id: 2, label: 'Level 2 (1–20)' },
-          ].map((lv) => (
-            <button
-              key={lv.id}
-              onClick={() => {
-                playSfx('click');
-                setLevel(lv.id);
-              }}
-              className={`px-3 sm:px-4 py-1.5 rounded-xl font-bold text-xs sm:text-sm transition cursor-pointer ${
-                level === lv.id
-                  ? 'bg-sky-500 text-white shadow'
-                  : 'text-gray-600 hover:bg-sky-50'
-              }`}
-            >
-              {lv.label}
-            </button>
-          ))}
-        </div>
+        {/* Penanda Level Aktif (Ketuk untuk Ganti Level) */}
+        <button
+          type="button"
+          onClick={() => onChangeLevel?.()}
+          title="Ketuk untuk ganti level"
+          className={`flex items-center gap-1.5 px-3.5 py-2 rounded-2xl shadow font-extrabold text-xs sm:text-sm transition active:scale-95 cursor-pointer border-2 ${
+            level === 1
+              ? 'bg-emerald-50 border-emerald-300 text-emerald-700 hover:bg-emerald-100'
+              : 'bg-rose-50 border-rose-300 text-rose-700 hover:bg-rose-100'
+          }`}
+        >
+          <span>{level === 1 ? '🌱' : '🔥'}</span>
+          <span>Level {level} ({level === 1 ? 'Mudah' : 'Sulit'})</span>
+          <span className="underline opacity-75 ml-0.5">Ganti</span>
+        </button>
 
         <div className="bg-white px-4 py-2 rounded-2xl shadow font-extrabold text-sky-600">
           {currentIndex + 1} / {TOTAL_QUESTIONS}

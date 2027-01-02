@@ -274,7 +274,6 @@ function createStaticDecks() {
     const b = ALL_ITEMS[(i * 9 + 28) % n];
     level2.push(makeSequenceFromItems(`l2_aabbmid_${i}`, 'AABB_MID', a, b, null));
   }
-  // 2 soal beda kelompok untuk masing-masing dari 8 kategori = 16 soal unik
   ITEM_GROUPS.forEach((mainGroup, gIdx) => {
     for (let variant = 0; variant < 2; variant++) {
       const otherGroup = ITEM_GROUPS[(gIdx + 2 + variant * 3) % ITEM_GROUPS.length];
@@ -320,7 +319,6 @@ function buildRound(level) {
     fullDeck.filter((q) => q.mode === 'odd' && !seenSet.has(q.id))
   );
 
-  // Campuran seimbang: 3-4 soal pola urutan + 1-2 soal cari berbeda dari soal yang belum pernah dimainkan
   const targetOdd = Math.random() > 0.4 ? 2 : 1;
   const targetSeq = TOTAL_QUESTIONS - targetOdd;
 
@@ -357,8 +355,13 @@ function buildRound(level) {
   });
 }
 
-export default function TebakPola({ onBack, onComplete }) {
-  const [level, setLevel] = useState(1);
+export default function TebakPola({
+  initialLevel = 1,
+  onBack,
+  onChangeLevel,
+  onComplete,
+}) {
+  const level = initialLevel;
   const [questions, setQuestions] = useState([]);
   const [currentIndex, setCurrentIndex] = useState(0);
   const [wrongKey, setWrongKey] = useState(null);
@@ -466,16 +469,24 @@ export default function TebakPola({ onBack, onComplete }) {
           </div>
         )}
 
-        <div className="flex gap-3 justify-center">
+        <div className="flex flex-wrap gap-3 justify-center">
           <button
             onClick={onBack}
-            className="px-6 py-4 rounded-2xl bg-gray-200 hover:bg-gray-300 font-bold text-gray-700 text-lg cursor-pointer"
+            className="px-5 py-3.5 rounded-2xl bg-gray-200 hover:bg-gray-300 font-bold text-gray-700 text-base cursor-pointer"
           >
             Menu Utama
           </button>
+          {onChangeLevel && (
+            <button
+              onClick={onChangeLevel}
+              className="px-5 py-3.5 rounded-2xl bg-amber-100 hover:bg-amber-200 font-bold text-amber-800 text-base cursor-pointer"
+            >
+              Ganti Level
+            </button>
+          )}
           <button
             onClick={() => startRound(level)}
-            className="px-6 py-4 rounded-2xl bg-green-500 hover:bg-green-600 text-white font-bold text-lg flex items-center gap-2 shadow-lg cursor-pointer"
+            className="px-6 py-3.5 rounded-2xl bg-green-500 hover:bg-green-600 text-white font-bold text-base flex items-center gap-2 shadow-lg cursor-pointer"
           >
             <RotateCcw className="w-5 h-5" /> Main Lagi
           </button>
@@ -486,7 +497,7 @@ export default function TebakPola({ onBack, onComplete }) {
 
   return (
     <div className="max-w-2xl mx-auto">
-      <div className="flex items-center justify-between mb-4">
+      <div className="flex items-center justify-between gap-2 mb-4">
         <button
           onClick={() => {
             playSfx('click');
@@ -497,24 +508,21 @@ export default function TebakPola({ onBack, onComplete }) {
           <ArrowLeft className="w-5 h-5" /> Kembali
         </button>
 
-        <div className="flex bg-white p-1 rounded-2xl shadow">
-          {[1, 2].map((lv) => (
-            <button
-              key={lv}
-              onClick={() => {
-                playSfx('click');
-                setLevel(lv);
-              }}
-              className={`px-4 py-1.5 rounded-xl font-bold text-sm transition cursor-pointer ${
-                level === lv
-                  ? 'bg-orange-500 text-white shadow'
-                  : 'text-gray-600 hover:bg-orange-50'
-              }`}
-            >
-              Level {lv}
-            </button>
-          ))}
-        </div>
+        {/* Penanda Level Aktif (Ketuk untuk Ganti Level) */}
+        <button
+          type="button"
+          onClick={() => onChangeLevel?.()}
+          title="Ketuk untuk ganti level"
+          className={`flex items-center gap-1.5 px-3.5 py-2 rounded-2xl shadow font-extrabold text-xs sm:text-sm transition active:scale-95 cursor-pointer border-2 ${
+            level === 1
+              ? 'bg-emerald-50 border-emerald-300 text-emerald-700 hover:bg-emerald-100'
+              : 'bg-rose-50 border-rose-300 text-rose-700 hover:bg-rose-100'
+          }`}
+        >
+          <span>{level === 1 ? '🌱' : '🔥'}</span>
+          <span>Level {level} ({level === 1 ? 'Mudah' : 'Sulit'})</span>
+          <span className="underline opacity-75 ml-0.5">Ganti</span>
+        </button>
 
         <div className="bg-white px-4 py-2 rounded-2xl shadow font-extrabold text-orange-600">
           {currentIndex + 1} / {TOTAL_QUESTIONS}
