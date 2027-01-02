@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useRef } from 'react';
+import { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import {
   Volume2,
   ArrowLeft,
@@ -133,7 +133,7 @@ function generateUniquePuzzle(level, excludedIds) {
     const shortest = getShortestPathLength(size, start, goal, obstacleSet);
     if (shortest < minDist || shortest > maxDist) continue;
 
-    obstacles.sort((a, b) => (a.r - b.r) || (a.c - b.c));
+    obstacles.sort((a, b) => a.r - b.r || a.c - b.c);
     const sig = `lv${level}_${start.r}${start.c}_${goal.r}${goal.c}_${obstacles
       .map((o) => `${o.r}${o.c}`)
       .join('-')}`;
@@ -150,7 +150,6 @@ function generateUniquePuzzle(level, excludedIds) {
     };
   }
 
-  // Fallback darurat yang tetap 100% bisa diselesaikan
   if (level === 1) {
     return {
       id: `fallback_lv1_${Date.now()}_${Math.random()}`,
@@ -182,6 +181,65 @@ function buildRoundPuzzles(level) {
     result.push(puzzle);
   }
   return result;
+}
+
+// Hitung jejak langkah sementara (tracking preview) setiap kali anak menyusun panah
+function computePreviewPath(puzzle, commands) {
+  if (!puzzle || commands.length === 0) {
+    return {
+      points: [],
+      cellSteps: new Map(),
+      endPos: null,
+      blockedPos: null,
+      outOfBoundsAt: null,
+      reachesGoal: false,
+    };
+  }
+
+  const points = [{ r: puzzle.start.r, c: puzzle.start.c }];
+  const cellSteps = new Map();
+  let curr = { r: puzzle.start.r, c: puzzle.start.c };
+  let blockedPos = null;
+  let outOfBoundsAt = null;
+  let reachesGoal = false;
+
+  const obstacleSet = new Set(puzzle.obstacles.map((o) => `${o.r}-${o.c}`));
+
+  for (let i = 0; i < commands.length; i++) {
+    const dir = DIRECTIONS[commands[i]];
+    const nr = curr.r + dir.dr;
+    const nc = curr.c + dir.dc;
+
+    if (nr < 0 || nr >= puzzle.size || nc < 0 || nc >= puzzle.size) {
+      outOfBoundsAt = { r: curr.r, c: curr.c, step: i + 1 };
+      break;
+    }
+
+    if (obstacleSet.has(`${nr}-${nc}`)) {
+      blockedPos = { r: nr, c: nc, step: i + 1 };
+      break;
+    }
+
+    curr = { r: nr, c: nc };
+    points.push(curr);
+    const key = `${nr}-${nc}`;
+    const prevSteps = cellSteps.get(key) || [];
+    cellSteps.set(key, [...prevSteps, i + 1]);
+
+    if (nr === puzzle.goal.r && nc === puzzle.goal.c) {
+      reachesGoal = true;
+      break;
+    }
+  }
+
+  return {
+    points,
+    cellSteps,
+    endPos: points.length > 1 ? points[points.length - 1] : null,
+    blockedPos,
+    outOfBoundsAt,
+    reachesGoal,
+  };
 }
 
 export default function JalurLogika({ onBack, onComplete }) {
@@ -246,7 +304,15 @@ export default function JalurLogika({ onBack, onComplete }) {
   }, [level, startRound]);
 
   const currentPuzzle = puzzles[currentIndex];
+
+  const preview = useMemo(
+    () => computePreviewPath(currentPuzzle, commands),
+    [currentPuzzle, commands]
+  );
+
   if (!currentPuzzle) return null;
+
+  const showPreview = !isRunning && !isSolved && commands.length > 0;
 
   const isObstacle = (r, c) =>
     currentPuzzle.obstacles.some((obs) => obs.r === r && obs.c === c);
@@ -433,6 +499,10 @@ export default function JalurLogika({ onBack, onComplete }) {
     );
   }
 
+  const polylinePoints = preview.points
+    .map((pt) => `${pt.c * 100 + 50},${pt.r * 100 + 50}`)
+    .join(' ');
+
   return (
     <div className="max-w-2xl mx-auto">
       <div className="flex items-center justify-between mb-4">
@@ -488,64 +558,182 @@ export default function JalurLogika({ onBack, onComplete }) {
           </span>
         </div>
 
+        {/* Papan Kebun Grid + Tracking Garis Putus-Putus */}
         <div className="flex justify-center mb-5">
-          <div
-            className="grid gap-1.5 sm:gap-2 bg-emerald-200 p-2.5 sm:p-3 rounded-3xl border-4 border-emerald-300 shadow-inner"
-            style={{
-              gridTemplateColumns: `repeat(${currentPuzzle.size}, minmax(0, 1fr))`,
-            }}
-          >
-            {Array.from({ length: currentPuzzle.size * currentPuzzle.size }).map((_, index) => {
-              const r = Math.floor(index / currentPuzzle.size);
-              const c = index % currentPuzzle.size;
-              const isRabbit = rabbitPos.r === r && rabbitPos.c === c;
-              const isGoal = currentPuzzle.goal.r === r && currentPuzzle.goal.c === c;
-              const obs = isObstacle(r, c);
-              const isVisited = visitedCells.includes(`${r}-${c}`);
-              const isChecker = (r + c) % 2 === 0;
-
-              const cellSize =
-                currentPuzzle.size === 4
-                  ? 'w-16 h-16 sm:w-20 sm:h-20 text-4xl sm:text-5xl'
-                  : 'w-13 h-13 sm:w-16 sm:h-16 text-3xl sm:text-4xl';
-
-              return (
-                <div
-                  key={`${r}-${c}`}
-                  className={`${cellSize} rounded-2xl flex items-center justify-center transition-all relative ${
-                    isRabbit && isSolved
-                      ? 'bg-yellow-200 ring-4 ring-yellow-400 scale-105'
-                      : isVisited
-                      ? 'bg-lime-200'
-                      : isChecker
-                      ? 'bg-emerald-50'
-                      : 'bg-green-100/80'
-                  }`}
+          <div className="bg-emerald-200 p-2.5 sm:p-3 rounded-3xl border-4 border-emerald-300 shadow-inner">
+            <div className="relative">
+              {/* Garis Putus-Putus Tracking Rencana Langkah Kelinci */}
+              {showPreview && preview.points.length > 1 && (
+                <svg
+                  viewBox={`0 0 ${currentPuzzle.size * 100} ${currentPuzzle.size * 100}`}
+                  className="absolute inset-0 w-full h-full pointer-events-none z-10"
                 >
-                  {obs && (
-                    <span className="select-none">
-                      {OBSTACLE_EMOJIS[(r * 3 + c) % OBSTACLE_EMOJIS.length]}
-                    </span>
-                  )}
+                  <polyline
+                    points={polylinePoints}
+                    fill="none"
+                    stroke={
+                      preview.reachesGoal
+                        ? '#16a34a'
+                        : preview.blockedPos || preview.outOfBoundsAt
+                        ? '#ef4444'
+                        : '#6366f1'
+                    }
+                    strokeWidth="9"
+                    strokeDasharray="13 11"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    strokeOpacity="0.6"
+                  />
+                </svg>
+              )}
 
-                  {!obs && isGoal && !isRabbit && (
-                    <span className="animate-bounce select-none">🥕</span>
-                  )}
+              <div
+                className="grid gap-1.5 sm:gap-2 relative"
+                style={{
+                  gridTemplateColumns: `repeat(${currentPuzzle.size}, minmax(0, 1fr))`,
+                }}
+              >
+                {Array.from({ length: currentPuzzle.size * currentPuzzle.size }).map((_, index) => {
+                  const r = Math.floor(index / currentPuzzle.size);
+                  const c = index % currentPuzzle.size;
+                  const cellKey = `${r}-${c}`;
+                  const isRabbit = rabbitPos.r === r && rabbitPos.c === c;
+                  const isGoal = currentPuzzle.goal.r === r && currentPuzzle.goal.c === c;
+                  const obs = isObstacle(r, c);
+                  const isVisited = visitedCells.includes(cellKey);
+                  const isChecker = (r + c) % 2 === 0;
 
-                  {isRabbit && (
-                    <span
-                      className={`select-none transition-transform ${
-                        isCrashed ? 'animate-shake' : isSolved ? 'animate-bounce' : ''
+                  const stepNums = showPreview ? preview.cellSteps.get(cellKey) : null;
+                  const latestStep = stepNums ? stepNums[stepNums.length - 1] : null;
+                  const isPreviewEnd =
+                    showPreview &&
+                    preview.endPos &&
+                    preview.endPos.r === r &&
+                    preview.endPos.c === c;
+                  const isBlockedHere =
+                    showPreview &&
+                    preview.blockedPos &&
+                    preview.blockedPos.r === r &&
+                    preview.blockedPos.c === c;
+                  const isOobHere =
+                    showPreview &&
+                    preview.outOfBoundsAt &&
+                    preview.outOfBoundsAt.r === r &&
+                    preview.outOfBoundsAt.c === c;
+
+                  const cellSize =
+                    currentPuzzle.size === 4
+                      ? 'w-16 h-16 sm:w-20 sm:h-20 text-4xl sm:text-5xl'
+                      : 'w-13 h-13 sm:w-16 sm:h-16 text-3xl sm:text-4xl';
+
+                  return (
+                    <div
+                      key={cellKey}
+                      className={`${cellSize} rounded-2xl flex items-center justify-center transition-all relative ${
+                        isRabbit && isSolved
+                          ? 'bg-yellow-200 ring-4 ring-yellow-400 scale-105'
+                          : isBlockedHere
+                          ? 'bg-red-100 ring-3 ring-red-400'
+                          : isPreviewEnd && isGoal
+                          ? 'bg-emerald-100 ring-4 ring-emerald-400'
+                          : isPreviewEnd
+                          ? 'bg-indigo-100/90 ring-3 ring-indigo-400 ring-dashed'
+                          : isVisited
+                          ? 'bg-lime-200'
+                          : stepNums
+                          ? 'bg-indigo-50/90'
+                          : isChecker
+                          ? 'bg-emerald-50'
+                          : 'bg-green-100/80'
                       }`}
                     >
-                      {isSolved ? '🥳' : '🐰'}
-                    </span>
-                  )}
-                </div>
-              );
-            })}
+                      {/* Penghalang (Pohon/Batu/Jamur) */}
+                      {obs && (
+                        <span className="select-none relative z-20">
+                          {OBSTACLE_EMOJIS[(r * 3 + c) % OBSTACLE_EMOJIS.length]}
+                        </span>
+                      )}
+
+                      {/* Wortel Tujuan */}
+                      {!obs && isGoal && !isRabbit && (
+                        <span className="animate-bounce select-none relative z-20">🥕</span>
+                      )}
+
+                      {/* Kelinci Asli */}
+                      {isRabbit && (
+                        <span
+                          className={`select-none relative z-20 transition-transform ${
+                            isCrashed ? 'animate-shake' : isSolved ? 'animate-bounce' : ''
+                          }`}
+                        >
+                          {isSolved ? '🥳' : '🐰'}
+                        </span>
+                      )}
+
+                      {/* Bayangan Posisi Kelinci Sementara (agar anak tahu sudah sampai mana) */}
+                      {isPreviewEnd && !isRabbit && !isGoal && !obs && (
+                        <span className="select-none relative z-20 opacity-50 scale-90 animate-pulse">
+                          🐰
+                        </span>
+                      )}
+
+                      {/* Titik Bernomor di Tengah Kotak yang Dilewati */}
+                      {stepNums && !isPreviewEnd && !isRabbit && !isGoal && !obs && (
+                        <span className="relative z-20 w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-indigo-500 text-white text-xs sm:text-sm font-black flex items-center justify-center shadow-md border-2 border-white">
+                          {latestStep}
+                        </span>
+                      )}
+
+                      {/* Badge Nomor Langkah di Pojok Kotak Tujuan Sementara / Wortel / Start */}
+                      {stepNums && (isPreviewEnd || isRabbit || isGoal) && (
+                        <span
+                          className={`absolute -top-1.5 -right-1.5 z-30 w-6 h-6 rounded-full text-white text-xs font-black flex items-center justify-center shadow border-2 border-white ${
+                            isGoal ? 'bg-emerald-500' : 'bg-indigo-600'
+                          }`}
+                        >
+                          {latestStep}
+                        </span>
+                      )}
+
+                      {/* Penanda Merah Jika Rencana Langkah Menabrak Penghalang atau Keluar Pagar */}
+                      {(isBlockedHere || isOobHere) && (
+                        <span
+                          className="absolute -bottom-1.5 -right-1.5 z-30 w-6 h-6 rounded-full bg-red-500 text-white text-xs font-black flex items-center justify-center shadow border-2 border-white"
+                          title="Langkah ini menabrak penghalang atau keluar pagar"
+                        >
+                          ✕
+                        </span>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
           </div>
         </div>
+
+        {/* Status Tracking Singkat di Bawah Papan */}
+        {showPreview && !feedback && (
+          <div className="mb-3">
+            {preview.reachesGoal ? (
+              <span className="inline-block bg-emerald-100 text-emerald-800 text-xs font-black px-3.5 py-1.5 rounded-full">
+                ✨ Jejak sudah sampai ke wortel! Tekan Jalankan Kelinci!
+              </span>
+            ) : preview.blockedPos ? (
+              <span className="inline-block bg-red-100 text-red-700 text-xs font-black px-3.5 py-1.5 rounded-full">
+                ⚠️ Langkah ke-{preview.blockedPos.step} menabrak penghalang! Coba hapus & belokkan ya.
+              </span>
+            ) : preview.outOfBoundsAt ? (
+              <span className="inline-block bg-red-100 text-red-700 text-xs font-black px-3.5 py-1.5 rounded-full">
+                ⚠️ Langkah ke-{preview.outOfBoundsAt.step} keluar pagar! Coba hapus & ganti arah ya.
+              </span>
+            ) : (
+              <span className="inline-block bg-indigo-50 text-indigo-700 text-xs font-bold px-3.5 py-1.5 rounded-full">
+                🐾 Lihat bayangan kelinci untuk tahu posisi langkahmu sekarang!
+              </span>
+            )}
+          </div>
+        )}
 
         {feedback && (
           <div className="bg-amber-50 border-2 border-amber-300 text-amber-800 font-bold text-sm px-4 py-2.5 rounded-2xl mb-4">

@@ -92,14 +92,12 @@ function buildRoundTargets(level) {
   const unseenNumbers = shuffleArray(numbersPool.filter((t) => !seenSet.has(t.id)));
   const unseenSyllables = shuffleArray(syllablesPool.filter((t) => !seenSet.has(t.id)));
 
-  // Ambil campuran seimbang (2 huruf + 2 angka + 1 suku kata) dari target yang belum pernah dimainkan
   let picked = [
     ...unseenLetters.slice(0, 2),
     ...unseenNumbers.slice(0, 2),
     ...unseenSyllables.slice(0, 1),
   ];
 
-  // Jika salah satu kategori sudah habis, lengkapi dulu dari kategori lain yang masih baru
   if (picked.length < TOTAL_QUESTIONS) {
     const pickedIds = new Set(picked.map((t) => t.id));
     const remainingUnseen = shuffleArray(
@@ -110,7 +108,6 @@ function buildRoundTargets(level) {
     picked = [...picked, ...remainingUnseen.slice(0, TOTAL_QUESTIONS - picked.length)];
   }
 
-  // Jika sisa target baru kurang dari 5, lengkapi dari bank soal penuh
   if (picked.length < TOTAL_QUESTIONS) {
     const pickedIds = new Set(picked.map((t) => t.id));
     const fallback = shuffleArray(
@@ -163,44 +160,67 @@ export default function TangkapBalon({ onBack, onComplete }) {
     return () => clearPendingTimeout();
   }, [clearPendingTimeout]);
 
-  const createBalloon = useCallback((target, lv, startY = 108, forceTarget = false) => {
-    const activeTargetCount = balloonsRef.current.filter(
-      (b) => b.value === target.value
-    ).length;
+  // Menjaga proporsi balon target di layar tetap di kisaran 50%–60%
+  const createBalloon = useCallback(
+    (target, lv, existingList, startY = 108, mode = 'auto') => {
+      const maxOnScreen = lv === 1 ? 5 : 6;
+      const maxTargetsOnScreen = Math.floor(maxOnScreen * 0.6); // 3 dari 5 (60%) atau 3 dari 6 (50%)
+      const maxDistractorsOnScreen = Math.ceil(maxOnScreen * 0.5); // 3 dari 5 atau 3 dari 6
 
-    const shouldBeTarget = forceTarget || activeTargetCount === 0 || Math.random() < 0.42;
+      const activeTargetCount = existingList.filter((b) => b.value === target.value).length;
+      const activeDistractorCount = existingList.length - activeTargetCount;
 
-    let item = target;
-    if (!shouldBeTarget) {
-      const pool = (POOLS_MAP[target.poolKey] || []).filter((x) => x.value !== target.value);
-      item = pool[Math.floor(Math.random() * pool.length)];
-    }
+      let shouldBeTarget = false;
+      if (mode === 'target') {
+        shouldBeTarget = true;
+      } else if (mode === 'distractor') {
+        shouldBeTarget = false;
+      } else if (activeTargetCount === 0) {
+        shouldBeTarget = true;
+      } else if (activeTargetCount >= maxTargetsOnScreen) {
+        shouldBeTarget = false;
+      } else if (activeDistractorCount >= maxDistractorsOnScreen) {
+        shouldBeTarget = true;
+      } else {
+        shouldBeTarget = Math.random() < 0.55;
+      }
 
-    const availableLanes = LANES.map((_, idx) => idx).filter(
-      (idx) => idx !== lastLaneRef.current
-    );
-    const laneIdx = availableLanes[Math.floor(Math.random() * availableLanes.length)];
-    lastLaneRef.current = laneIdx;
+      let item = target;
+      if (!shouldBeTarget) {
+        const activeValues = new Set(existingList.map((b) => b.value));
+        const pool = (POOLS_MAP[target.poolKey] || []).filter((x) => x.value !== target.value);
+        const freshPool = pool.filter((x) => !activeValues.has(x.value));
+        const pickFrom = freshPool.length > 0 ? freshPool : pool;
+        item = pickFrom[Math.floor(Math.random() * pickFrom.length)];
+      }
 
-    const jitterX = (Math.random() - 0.5) * 6;
-    const baseSpeed = lv === 1 ? 15 : 21;
-    const speed = baseSpeed + Math.random() * 6;
-    const color = BALLOON_COLORS[Math.floor(Math.random() * BALLOON_COLORS.length)];
+      const availableLanes = LANES.map((_, idx) => idx).filter(
+        (idx) => idx !== lastLaneRef.current
+      );
+      const laneIdx = availableLanes[Math.floor(Math.random() * availableLanes.length)];
+      lastLaneRef.current = laneIdx;
 
-    return {
-      id: nextIdRef.current++,
-      value: item.value,
-      speakLabel: item.speakLabel,
-      baseX: LANES[laneIdx] + jitterX,
-      x: LANES[laneIdx] + jitterX,
-      y: startY,
-      speed,
-      phase: Math.random() * Math.PI * 2,
-      swayAmp: 2.2 + Math.random() * 1.8,
-      color,
-      isWrong: false,
-    };
-  }, []);
+      const jitterX = (Math.random() - 0.5) * 6;
+      const baseSpeed = lv === 1 ? 15 : 21;
+      const speed = baseSpeed + Math.random() * 6;
+      const color = BALLOON_COLORS[Math.floor(Math.random() * BALLOON_COLORS.length)];
+
+      return {
+        id: nextIdRef.current++,
+        value: item.value,
+        speakLabel: item.speakLabel,
+        baseX: LANES[laneIdx] + jitterX,
+        x: LANES[laneIdx] + jitterX,
+        y: startY,
+        speed,
+        phase: Math.random() * Math.PI * 2,
+        swayAmp: 2.2 + Math.random() * 1.8,
+        color,
+        isWrong: false,
+      };
+    },
+    []
+  );
 
   const setupTargetStage = useCallback(
     (targetItem, lv, idx) => {
@@ -215,11 +235,13 @@ export default function TangkapBalon({ onBack, onComplete }) {
       setIsTargetDone(false);
       setPopEffects([]);
 
-      const initial = [
-        createBalloon(targetItem, lv, 86, true),
-        createBalloon(targetItem, lv, 102, false),
-        createBalloon(targetItem, lv, 118, false),
-      ];
+      // Munculkan 4 balon awal seimbang (2 target + 2 pengecoh = 50%)
+      const initial = [];
+      initial.push(createBalloon(targetItem, lv, initial, 84, 'target'));
+      initial.push(createBalloon(targetItem, lv, initial, 98, 'distractor'));
+      initial.push(createBalloon(targetItem, lv, initial, 112, 'target'));
+      initial.push(createBalloon(targetItem, lv, initial, 126, 'distractor'));
+
       balloonsRef.current = initial;
       setBalloons(initial);
       lastSpawnRef.current = performance.now();
@@ -274,7 +296,7 @@ export default function TangkapBalon({ onBack, onComplete }) {
 
         if (nextList.length < maxOnScreen && now - lastSpawnRef.current >= spawnInterval) {
           lastSpawnRef.current = now;
-          nextList = [...nextList, createBalloon(currentTarget, lv, 108, false)];
+          nextList = [...nextList, createBalloon(currentTarget, lv, nextList, 108, 'auto')];
         }
 
         balloonsRef.current = nextList;

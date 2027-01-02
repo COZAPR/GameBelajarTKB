@@ -89,9 +89,16 @@ const BRUSH_COLORS = [
 ];
 
 const CANVAS_SIZE = 360;
+const SKEL_SCALE = 4;
+const SKEL_SIZE = CANVAS_SIZE / SKEL_SCALE; // 90x90 untuk thinning cepat & presisi
 const TOTAL_QUESTIONS = 5;
-const HIT_RADIUS = 19;
-const TARGET_PERCENT = 90;
+const HIT_RADIUS = 20;
+
+const NEIGHBOR_OFFSETS = [
+  [-1, -1], [0, -1], [1, -1],
+  [-1, 0],           [1, 0],
+  [-1, 1],  [0, 1],  [1, 1],
+];
 
 function pointToSegmentDistSq(px, py, x1, y1, x2, y2) {
   const dx = x2 - x1;
@@ -107,88 +114,223 @@ function pointToSegmentDistSq(px, py, x1, y1, x2, y2) {
   return (px - projX) * (px - projX) + (py - projY) * (py - projY);
 }
 
-function getFontSpec(text) {
-  const fontSize = text.length >= 2 ? 185 : 230;
+function getFontSpec(text, scale = 1) {
+  const fontSize = Math.round((text.length >= 2 ? 185 : 230) * scale);
   return {
     fontSize,
     fontStr: `700 ${fontSize}px "Fredoka", "Nunito", "Arial Rounded MT Bold", sans-serif`,
   };
 }
 
-function getCenteredDrawPos(ctx, text, fontSize) {
+function getCenteredDrawPos(ctx, text, fontSize, size) {
   ctx.textAlign = 'center';
   ctx.textBaseline = 'alphabetic';
   const metrics = ctx.measureText(text);
   const ascent = metrics.actualBoundingBoxAscent || fontSize * 0.72;
   const descent = metrics.actualBoundingBoxDescent || fontSize * 0.14;
   return {
-    x: CANVAS_SIZE / 2,
-    y: CANVAS_SIZE / 2 + (ascent - descent) / 2,
+    x: size / 2,
+    y: size / 2 + (ascent - descent) / 2,
   };
 }
 
-function buildCheckpointsForChar(text) {
-  const offscreen = document.createElement('canvas');
-  offscreen.width = CANVAS_SIZE;
-  offscreen.height = CANVAS_SIZE;
-  const ctx = offscreen.getContext('2d');
-  if (!ctx) return [];
+// Algoritma Zhang-Suen untuk mengambil 1 garis tengah (centerline) yang rapi dari tiap huruf/angka
+function thinZhangSuen(grid, width, height) {
+  const toDelete = [];
+  let changed = true;
+  let iter = 0;
 
-  const { fontSize, fontStr } = getFontSpec(text);
-  ctx.font = fontStr;
-  const { x: drawX, y: drawY } = getCenteredDrawPos(ctx, text, fontSize);
+  while (changed && iter < 40) {
+    changed = false;
+    iter++;
 
-  ctx.fillStyle = '#000000';
-  ctx.fillText(text, drawX, drawY);
+    // Sub-iterasi 1
+    toDelete.length = 0;
+    for (let y = 1; y < height - 1; y++) {
+      const row = y * width;
+      for (let x = 1; x < width - 1; x++) {
+        if (grid[row + x] === 0) continue;
 
-  const imgData = ctx.getImageData(0, 0, CANVAS_SIZE, CANVAS_SIZE).data;
-  const isSolid = (px, py) => {
-    if (px < 0 || py < 0 || px >= CANVAS_SIZE || py >= CANVAS_SIZE) return false;
-    return imgData[(py * CANVAS_SIZE + px) * 4 + 3] > 140;
-  };
+        const p2 = grid[row - width + x];
+        const p3 = grid[row - width + x + 1];
+        const p4 = grid[row + x + 1];
+        const p5 = grid[row + width + x + 1];
+        const p6 = grid[row + width + x];
+        const p7 = grid[row + width + x - 1];
+        const p8 = grid[row + x - 1];
+        const p9 = grid[row - width + x - 1];
 
-  // Letakkan titik panduan tepat di dalam guratan huruf/angka (tidak keluar tepi)
-  const deepInterior = [];
-  const nearInterior = [];
+        const B = p2 + p3 + p4 + p5 + p6 + p7 + p8 + p9;
+        if (B < 2 || B > 6) continue;
 
-  for (let y = 14; y < CANVAS_SIZE - 14; y += 5) {
-    for (let x = 14; x < CANVAS_SIZE - 14; x += 5) {
-      if (!isSolid(x, y)) continue;
-      if (
-        isSolid(x - 6, y) &&
-        isSolid(x + 6, y) &&
-        isSolid(x, y - 6) &&
-        isSolid(x, y + 6)
-      ) {
-        deepInterior.push({ x, y });
-      } else if (
-        isSolid(x - 3, y) &&
-        isSolid(x + 3, y) &&
-        isSolid(x, y - 3) &&
-        isSolid(x, y + 3)
-      ) {
-        nearInterior.push({ x, y });
+        const A =
+          (p2 === 0 && p3 === 1 ? 1 : 0) +
+          (p3 === 0 && p4 === 1 ? 1 : 0) +
+          (p4 === 0 && p5 === 1 ? 1 : 0) +
+          (p5 === 0 && p6 === 1 ? 1 : 0) +
+          (p6 === 0 && p7 === 1 ? 1 : 0) +
+          (p7 === 0 && p8 === 1 ? 1 : 0) +
+          (p8 === 0 && p9 === 1 ? 1 : 0) +
+          (p9 === 0 && p2 === 1 ? 1 : 0);
+
+        if (A !== 1) continue;
+        if (p2 * p4 * p6 !== 0) continue;
+        if (p4 * p6 * p8 !== 0) continue;
+
+        toDelete.push(row + x);
+      }
+    }
+    if (toDelete.length > 0) {
+      changed = true;
+      for (let i = 0; i < toDelete.length; i++) {
+        grid[toDelete[i]] = 0;
+      }
+    }
+
+    // Sub-iterasi 2
+    toDelete.length = 0;
+    for (let y = 1; y < height - 1; y++) {
+      const row = y * width;
+      for (let x = 1; x < width - 1; x++) {
+        if (grid[row + x] === 0) continue;
+
+        const p2 = grid[row - width + x];
+        const p3 = grid[row - width + x + 1];
+        const p4 = grid[row + x + 1];
+        const p5 = grid[row + width + x + 1];
+        const p6 = grid[row + width + x];
+        const p7 = grid[row + width + x - 1];
+        const p8 = grid[row + x - 1];
+        const p9 = grid[row - width + x - 1];
+
+        const B = p2 + p3 + p4 + p5 + p6 + p7 + p8 + p9;
+        if (B < 2 || B > 6) continue;
+
+        const A =
+          (p2 === 0 && p3 === 1 ? 1 : 0) +
+          (p3 === 0 && p4 === 1 ? 1 : 0) +
+          (p4 === 0 && p5 === 1 ? 1 : 0) +
+          (p5 === 0 && p6 === 1 ? 1 : 0) +
+          (p6 === 0 && p7 === 1 ? 1 : 0) +
+          (p7 === 0 && p8 === 1 ? 1 : 0) +
+          (p8 === 0 && p9 === 1 ? 1 : 0) +
+          (p9 === 0 && p2 === 1 ? 1 : 0);
+
+        if (A !== 1) continue;
+        if (p2 * p4 * p8 !== 0) continue;
+        if (p2 * p6 * p8 !== 0) continue;
+
+        toDelete.push(row + x);
+      }
+    }
+    if (toDelete.length > 0) {
+      changed = true;
+      for (let i = 0; i < toDelete.length; i++) {
+        grid[toDelete[i]] = 0;
       }
     }
   }
 
-  const candidates = [...deepInterior, ...nearInterior];
-  const minDist = text.length >= 2 ? 27 : 25;
-  const minDistSq = minDist * minDist;
-  const picked = [];
+  return grid;
+}
 
-  for (const pt of candidates) {
-    let tooClose = false;
-    for (const existing of picked) {
-      const dx = pt.x - existing.x;
-      const dy = pt.y - existing.y;
-      if (dx * dx + dy * dy < minDistSq) {
-        tooClose = true;
-        break;
+function buildCheckpointsForChar(text) {
+  const offscreen = document.createElement('canvas');
+  offscreen.width = SKEL_SIZE;
+  offscreen.height = SKEL_SIZE;
+  const ctx = offscreen.getContext('2d');
+  if (!ctx) return [];
+
+  const { fontSize, fontStr } = getFontSpec(text, 1 / SKEL_SCALE);
+  ctx.font = fontStr;
+  const { x: drawX, y: drawY } = getCenteredDrawPos(ctx, text, fontSize, SKEL_SIZE);
+
+  ctx.fillStyle = '#000000';
+  ctx.fillText(text, drawX, drawY);
+
+  const imgData = ctx.getImageData(0, 0, SKEL_SIZE, SKEL_SIZE).data;
+  const grid = new Uint8Array(SKEL_SIZE * SKEL_SIZE);
+
+  for (let y = 1; y < SKEL_SIZE - 1; y++) {
+    for (let x = 1; x < SKEL_SIZE - 1; x++) {
+      if (imgData[(y * SKEL_SIZE + x) * 4 + 3] > 120) {
+        grid[y * SKEL_SIZE + x] = 1;
       }
     }
-    if (!tooClose) {
-      picked.push({ id: picked.length, x: pt.x, y: pt.y });
+  }
+
+  thinZhangSuen(grid, SKEL_SIZE, SKEL_SIZE);
+
+  // Kumpulkan seluruh titik garis tengah beserta derajat tetangganya
+  const pixelMap = new Map();
+  for (let y = 1; y < SKEL_SIZE - 1; y++) {
+    for (let x = 1; x < SKEL_SIZE - 1; x++) {
+      const idx = y * SKEL_SIZE + x;
+      if (grid[idx] === 1) {
+        let deg = 0;
+        for (const [dx, dy] of NEIGHBOR_OFFSETS) {
+          if (grid[(y + dy) * SKEL_SIZE + (x + dx)] === 1) deg++;
+        }
+        pixelMap.set(idx, { idx, x, y, deg });
+      }
+    }
+  }
+
+  // Telusuri garis tengah secara berurutan (DFS) mulai dari ujung guratan agar jarak titik merata
+  const startOrder = Array.from(pixelMap.values()).sort((a, b) => a.deg - b.deg);
+  const visited = new Set();
+  const ordered = [];
+
+  for (const startNode of startOrder) {
+    if (visited.has(startNode.idx)) continue;
+    const stack = [startNode];
+    visited.add(startNode.idx);
+
+    while (stack.length > 0) {
+      const curr = stack.pop();
+      ordered.push(curr);
+
+      for (const [dx, dy] of NEIGHBOR_OFFSETS) {
+        const nIdx = (curr.y + dy) * SKEL_SIZE + (curr.x + dx);
+        if (pixelMap.has(nIdx) && !visited.has(nIdx)) {
+          visited.add(nIdx);
+          stack.push(pixelMap.get(nIdx));
+        }
+      }
+    }
+  }
+
+  const minDist = text.length >= 2 ? 25 : 29;
+  const minDistSq = minDist * minDist;
+  const tipMinDistSq = (minDist * 0.58) * (minDist * 0.58);
+  const picked = [];
+
+  const isFarEnough = (cx, cy, thresholdSq) => {
+    for (const existing of picked) {
+      const dx = cx - existing.x;
+      const dy = cy - existing.y;
+      if (dx * dx + dy * dy < thresholdSq) return false;
+    }
+    return true;
+  };
+
+  // Ambil titik berjarak rata sepanjang 1 garis tengah
+  for (const node of ordered) {
+    const cx = node.x * SKEL_SCALE + SKEL_SCALE / 2;
+    const cy = node.y * SKEL_SCALE + SKEL_SCALE / 2;
+
+    if (node.deg === 0 || isFarEnough(cx, cy, minDistSq)) {
+      picked.push({ id: picked.length, x: cx, y: cy });
+    }
+  }
+
+  // Pastikan ujung guratan (misal ujung angka 5 atau huruf E) selalu kebagian titik
+  for (const node of ordered) {
+    if (node.deg !== 1) continue;
+    const cx = node.x * SKEL_SCALE + SKEL_SCALE / 2;
+    const cy = node.y * SKEL_SCALE + SKEL_SCALE / 2;
+    if (isFarEnough(cx, cy, tipMinDistSq)) {
+      picked.push({ id: picked.length, x: cx, y: cy });
     }
   }
 
@@ -226,10 +368,10 @@ function drawGuideLayer(canvas, text) {
   ctx.restore();
 
   // Bentuk huruf / angka contoh
-  const { fontSize, fontStr } = getFontSpec(text);
+  const { fontSize, fontStr } = getFontSpec(text, 1);
   ctx.save();
   ctx.font = fontStr;
-  const { x: drawX, y: drawY } = getCenteredDrawPos(ctx, text, fontSize);
+  const { x: drawX, y: drawY } = getCenteredDrawPos(ctx, text, fontSize, CANVAS_SIZE);
 
   ctx.fillStyle = '#e2e8f0';
   ctx.fillText(text, drawX, drawY);
@@ -368,9 +510,8 @@ export default function LatihanMenulis({ onBack, onComplete }) {
       const nextCoveredArr = Array.from(coveredSetRef.current);
       setCoveredIds(nextCoveredArr);
 
-      // Selesai begitu mencapai minimal 90% titik panduan
-      const requiredCount = Math.ceil((pts.length * TARGET_PERCENT) / 100);
-      if (nextCoveredArr.length >= requiredCount) {
+      // Wajib 100% semua titik tengah berubah hijau sebelum selesai
+      if (nextCoveredArr.length >= pts.length) {
         isDoneRef.current = true;
         isDrawingRef.current = false;
         setIsDone(true);
@@ -499,10 +640,11 @@ export default function LatihanMenulis({ onBack, onComplete }) {
     );
   }
 
-  const requiredCount = Math.ceil((checkpoints.length * TARGET_PERCENT) / 100);
   const actualPercent =
     checkpoints.length > 0
-      ? Math.min(100, Math.round((coveredIds.length / checkpoints.length) * 100))
+      ? isDone
+        ? 100
+        : Math.min(99, Math.round((coveredIds.length / checkpoints.length) * 100))
       : 0;
 
   return (
@@ -578,11 +720,11 @@ export default function LatihanMenulis({ onBack, onComplete }) {
         <div className="max-w-[340px] mx-auto mb-3">
           <div className="flex justify-between text-xs font-extrabold text-teal-700 mb-1">
             <span>
-              Progres ({coveredIds.length}/{requiredCount} titik • Target {TARGET_PERCENT}%)
+              Progres Menebalkan ({coveredIds.length}/{checkpoints.length} titik)
             </span>
             <span>{actualPercent}%</span>
           </div>
-          <div className="relative h-3.5 bg-gray-100 rounded-full overflow-hidden border border-gray-200 p-0.5">
+          <div className="h-3.5 bg-gray-100 rounded-full overflow-hidden border border-gray-200 p-0.5">
             <div
               className={`h-full rounded-full transition-all duration-200 ${
                 isDone
@@ -590,11 +732,6 @@ export default function LatihanMenulis({ onBack, onComplete }) {
                   : 'bg-gradient-to-r from-teal-400 via-cyan-400 to-sky-500'
               }`}
               style={{ width: `${Math.max(4, actualPercent)}%` }}
-            />
-            <div
-              className="absolute top-0 bottom-0 w-0.5 bg-teal-700/50 pointer-events-none"
-              style={{ left: `${TARGET_PERCENT}%` }}
-              title={`Target ${TARGET_PERCENT}%`}
             />
           </div>
         </div>
@@ -618,6 +755,7 @@ export default function LatihanMenulis({ onBack, onComplete }) {
             className="absolute inset-0 w-full h-full cursor-crosshair touch-none"
           />
 
+          {/* 1 Baris Titik Panduan Ramping Tepat di Tengah Guratan */}
           <svg
             viewBox={`0 0 ${CANVAS_SIZE} ${CANVAS_SIZE}`}
             className="absolute inset-0 w-full h-full pointer-events-none"
@@ -629,11 +767,11 @@ export default function LatihanMenulis({ onBack, onComplete }) {
                   key={pt.id}
                   cx={pt.x}
                   cy={pt.y}
-                  r={hit ? 4.5 : 6}
+                  r={hit ? 3.5 : 4.5}
                   fill={hit ? '#22c55e' : '#f59e0b'}
-                  fillOpacity={hit ? 0.9 : 0.9}
+                  fillOpacity={hit ? 0.8 : 0.85}
                   stroke="#ffffff"
-                  strokeWidth="2"
+                  strokeWidth="1.4"
                 />
               );
             })}
@@ -651,7 +789,7 @@ export default function LatihanMenulis({ onBack, onComplete }) {
         {!isDone ? (
           <div>
             <p className="text-xs text-gray-500 font-bold mb-2">
-              💡 Tebalkan titik-titik kuning sampai mencapai garis 90%!
+              💡 Ikuti semua titik kuning di tengah huruf sampai semuanya berubah hijau!
             </p>
             <div className="flex items-center justify-center gap-2.5 flex-wrap">
               {BRUSH_COLORS.map((c) => (
